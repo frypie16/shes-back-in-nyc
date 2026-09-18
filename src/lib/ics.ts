@@ -1,15 +1,21 @@
-import type { HostThreadRow, TripSummary } from '../../shared/types';
-import { slotInstant } from '../../shared/dates';
+import type { HostThreadRow, ThreadState, TripSummary } from '../../shared/types';
+import { PLAN_HOURS, slotInstant } from '../../shared/dates';
 
 /**
- * A real .ics file for the confirmed and soft-held plans, so "put this in my
- * calendar" actually does something. Soft-holds export as TENTATIVE, which is
+ * A real .ics file, so "put this in my calendar" actually does something.
+ * Soft-holds export as TENTATIVE and confirmed plans as CONFIRMED, which is
  * how a calendar shows the distinction the design asks for.
  *
  * This is a one-way export, not a live sync — nothing reads back.
  */
 
-const PLAN_HOURS = 2;
+export interface IcsEvent {
+  uid: string;
+  date: string;
+  time: string | null;
+  summary: string;
+  state: ThreadState;
+}
 
 function stamp(at: Date): string {
   return `${at.toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`;
@@ -34,7 +40,7 @@ function fold(line: string): string {
   return parts.join('\r\n');
 }
 
-export function buildIcs(trip: TripSummary, rows: HostThreadRow[]): string {
+export function buildIcs(calendarName: string, events: IcsEvent[]): string {
   const now = stamp(new Date());
   const lines: string[] = [
     'BEGIN:VCALENDAR',
@@ -42,25 +48,23 @@ export function buildIcs(trip: TripSummary, rows: HostThreadRow[]): string {
     'PRODID:-//shes-back-in-nyc//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    `X-WR-CALNAME:${escapeText(trip.title)}`,
+    `X-WR-CALNAME:${escapeText(calendarName)}`,
   ];
 
-  for (const row of rows) {
-    if (!row.slotDate) continue;
-    const start = slotInstant(row.slotDate, row.slotTime);
+  for (const event of events) {
+    const start = slotInstant(event.date, event.time);
     const end = new Date(start.getTime() + PLAN_HOURS * 3_600_000);
-    const summary = `${row.guestName}${row.planNote ? ` · ${row.planNote}` : ''}`;
     lines.push(
       'BEGIN:VEVENT',
-      `UID:${row.threadId}@shes-back-in-nyc`,
+      `UID:${event.uid}@shes-back-in-nyc`,
       `DTSTAMP:${now}`,
       `DTSTART:${stamp(start)}`,
       `DTEND:${stamp(end)}`,
-      fold(`SUMMARY:${escapeText(summary)}`),
-      `STATUS:${row.state === 'confirmed' ? 'CONFIRMED' : 'TENTATIVE'}`,
+      fold(`SUMMARY:${escapeText(event.summary)}`),
+      `STATUS:${event.state === 'confirmed' ? 'CONFIRMED' : 'TENTATIVE'}`,
       fold(
         `DESCRIPTION:${escapeText(
-          row.state === 'confirmed' ? 'Confirmed plan.' : 'Soft-held — not confirmed yet.',
+          event.state === 'confirmed' ? 'Confirmed plan.' : 'Soft-held — not confirmed yet.',
         )}`,
       ),
       'END:VEVENT',
@@ -69,6 +73,22 @@ export function buildIcs(trip: TripSummary, rows: HostThreadRow[]): string {
 
   lines.push('END:VCALENDAR');
   return `${lines.join('\r\n')}\r\n`;
+}
+
+/** The host's whole trip: every plan that has a day on it. */
+export function icsFromHostThreads(trip: TripSummary, rows: HostThreadRow[]): string {
+  return buildIcs(
+    trip.title,
+    rows
+      .filter((row) => row.slotDate)
+      .map((row) => ({
+        uid: row.threadId,
+        date: row.slotDate as string,
+        time: row.slotTime,
+        summary: `${row.guestName}${row.planNote ? ` · ${row.planNote}` : ''}`,
+        state: row.state,
+      })),
+  );
 }
 
 export function downloadIcs(filename: string, contents: string): void {

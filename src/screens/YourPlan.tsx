@@ -1,5 +1,6 @@
 import { EXPIRY_HOURS_BEFORE_SLOT, slotLabel } from '../../shared/dates';
 import { api } from '../lib/api';
+import { buildIcs, downloadIcs } from '../lib/ics';
 import { linkProps, navigate } from '../lib/router';
 import { useResource } from '../lib/useResource';
 import { Alert, Dead, Loading, Notice, Screen } from '../components/Screen';
@@ -16,7 +17,12 @@ export function YourPlan({ guestToken }: { guestToken: string }) {
   }
 
   const { trip, thread, busyDays, contest } = guest.data;
-  const where = thread.slotDate ? slotLabel(thread.slotDate, thread.slotTime) : null;
+  // A plan can be one settled slot, or several days still on the table.
+  const where = thread.slotDate
+    ? slotLabel(thread.slotDate, thread.slotTime)
+    : thread.candidateDates.length
+      ? thread.candidateDates.map((d) => slotLabel(d, null)).join(' or ')
+      : null;
   const toAvailability = () => navigate(`/g/${guestToken}/availability`);
 
   return (
@@ -62,7 +68,11 @@ export function YourPlan({ guestToken }: { guestToken: string }) {
               ? `you said: ${thread.planNote}`
               : `tell ${trip.hostName} when you're around and what you'd want to do.`}
           </p>
-          {where ? (
+          {thread.candidateDates.length ? (
+            <div className="tag">
+              you offered {thread.candidateDates.map((d) => slotLabel(d, null)).join(', ')}
+            </div>
+          ) : where ? (
             <div className="tag">you had asked for {where}</div>
           ) : null}
           <button type="button" className="btn" onClick={toAvailability}>
@@ -83,13 +93,44 @@ export function YourPlan({ guestToken }: { guestToken: string }) {
             <div className="tag" style={{ marginTop: 12 }}>
               locked in by both of you · see you then
             </div>
+          ) : thread.state === 'needs_time' ? (
+            <div className="tag" style={{ marginTop: 12 }}>
+              the day is settled — it needs a time before either of you can lock it in
+            </div>
           ) : (
             <div className="tag" style={{ marginTop: 12 }}>
               confirms once you both lock it in, or expires {EXPIRY_HOURS_BEFORE_SLOT}h before
             </div>
           )}
 
-          {thread.state === 'confirmed' ? null : thread.guestLocked ? (
+          {/* Nothing can be confirmed without a time, so when the day is
+              settled the only move is to add one. */}
+          {thread.state === 'needs_time' ? (
+            <button type="button" className="btn" onClick={toAvailability}>
+              add a time →
+            </button>
+          ) : thread.state === 'confirmed' ? (
+            <button
+              type="button"
+              className="btn"
+              onClick={() =>
+                downloadIcs(
+                  'my-plan.ics',
+                  buildIcs(`${trip.hostName} in NYC`, [
+                    {
+                      uid: thread.id,
+                      date: thread.slotDate as string,
+                      time: thread.slotTime,
+                      summary: `${trip.hostName}${thread.planNote ? ` · ${thread.planNote}` : ''}`,
+                      state: thread.state,
+                    },
+                  ]),
+                )
+              }
+            >
+              add to my calendar →
+            </button>
+          ) : thread.guestLocked ? (
             <button type="button" className="btn" disabled>
               you're in — waiting on {trip.hostName}
             </button>
@@ -104,11 +145,21 @@ export function YourPlan({ guestToken }: { guestToken: string }) {
             >
               i'm in, confirm →
             </button>
+          ) : thread.state === 'candidate' ? (
+            <button type="button" className="btn" onClick={toAvailability}>
+              add a time yourself →
+            </button>
           ) : (
             <button type="button" className="btn" disabled>
               waiting on {trip.hostName} to hold it
             </button>
           )}
+
+          {thread.state === 'candidate' ? (
+            <div className="tag" style={{ marginTop: 10 }}>
+              or wait for {trip.hostName} to pick one of your days
+            </div>
+          ) : null}
 
           <button type="button" className="btn ghost" onClick={toAvailability}>
             actually, let me change it

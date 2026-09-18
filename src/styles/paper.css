@@ -670,6 +670,15 @@ a:hover {
   border-radius: 4px;
   background: var(--rule);
 }
+/* Part of the day taken: hatched, so it reads as "some of this" rather than
+   the solid block of a day that is really gone. */
+.busy-strip .b.some {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--line-grey) 0 3px,
+    var(--rule) 3px 6px
+  );
+}
 .busy-strip .b.busy {
   background: var(--line-grey);
 }

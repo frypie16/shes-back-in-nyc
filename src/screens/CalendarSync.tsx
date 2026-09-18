@@ -1,7 +1,7 @@
 import type { HostThreadRow } from '../../shared/types';
 import { dayHeading, timeLabel } from '../../shared/dates';
 import { api } from '../lib/api';
-import { buildIcs, downloadIcs } from '../lib/ics';
+import { downloadIcs, icsFromHostThreads } from '../lib/ics';
 import { STATE_COLOR } from '../lib/lines';
 import { navigate } from '../lib/router';
 import { useResource } from '../lib/useResource';
@@ -58,7 +58,7 @@ export function CalendarSync({ hostToken }: { hostToken: string }) {
         type="button"
         className="btn"
         disabled={dated.length === 0}
-        onClick={() => downloadIcs('shes-back-in-nyc.ics', buildIcs(trip, dated))}
+        onClick={() => downloadIcs('shes-back-in-nyc.ics', icsFromHostThreads(trip, dated))}
       >
         download .ics →
       </button>

@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import type { BusyBlock } from '../../shared/types';
-import { addDays, rangeLabel } from '../../shared/dates';
+import { addDays } from '../../shared/dates';
 import { api } from '../lib/api';
 import { recallHostTrips, rememberHostTrip } from '../lib/memory';
 import { linkProps, navigate } from '../lib/router';
 import { Alert, Screen } from '../components/Screen';
+import { BusyBlockForm, describeBlock } from '../components/BusyBlockForm';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -17,11 +18,6 @@ export function TripCreation() {
   const [endDate, setEndDate] = useState(() => addDays(today(), 10));
   const [blocks, setBlocks] = useState<BusyBlock[]>([]);
   const [adding, setAdding] = useState(false);
-  const [blockDraft, setBlockDraft] = useState<BusyBlock>({
-    label: '',
-    startDate: today(),
-    endDate: today(),
-  });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -46,19 +42,6 @@ export function TripCreation() {
       setError(err instanceof Error ? err.message : 'something went wrong');
       setBusy(false);
     }
-  }
-
-  function addBlock() {
-    const label = blockDraft.label.trim();
-    if (!label) return;
-    if (blockDraft.endDate < blockDraft.startDate) {
-      setError('that busy block ends before it starts');
-      return;
-    }
-    setBlocks([...blocks, { ...blockDraft, label }]);
-    setBlockDraft({ label: '', startDate, endDate: startDate });
-    setAdding(false);
-    setError(null);
   }
 
   return (
@@ -131,61 +114,40 @@ export function TripCreation() {
         </div>
 
         <div className="tag">already busy</div>
-        <div className="pills">
-          {blocks.map((block, i) => (
-            <button
-              type="button"
-              key={`${block.label}${i}`}
-              className="pill line-yellow on"
-              title="remove this block"
-              onClick={() => setBlocks(blocks.filter((_, j) => j !== i))}
-            >
-              {block.label} · {rangeLabel(block.startDate, block.endDate)} ✕
-            </button>
-          ))}
-          <button
-            type="button"
-            className="pill"
-            onClick={() => {
-              setBlockDraft({ label: '', startDate, endDate: startDate });
-              setAdding(!adding);
+        {blocks.length === 0 ? null : (
+          <div className="chosen-days">
+            {blocks.map((block, i) => (
+              <button
+                type="button"
+                key={`${block.label}${i}`}
+                className="pill line-yellow on"
+                style={{ margin: 0 }}
+                title="remove this block"
+                onClick={() => setBlocks(blocks.filter((_, j) => j !== i))}
+              >
+                {block.label} · {describeBlock(block)} ✕
+              </button>
+            ))}
+          </div>
+        )}
+        {adding ? (
+          <BusyBlockForm
+            tripStart={startDate}
+            tripEnd={endDate}
+            submitLabel="add it"
+            onAdd={(block) => {
+              setBlocks([...blocks, block]);
+              setAdding(false);
             }}
-          >
+          />
+        ) : (
+          <button type="button" className="pill" onClick={() => setAdding(true)}>
             + add block
           </button>
+        )}
+        <div className="tag" style={{ marginTop: 12 }}>
+          you can add or change these later in trip settings
         </div>
-
-        {adding ? (
-          <div className="mini-day">
-            <input
-              className="field"
-              placeholder="what is it? e.g. Hackathon"
-              value={blockDraft.label}
-              maxLength={40}
-              onChange={(e) => setBlockDraft({ ...blockDraft, label: e.target.value })}
-              aria-label="busy block name"
-            />
-            <div className="row">
-              <input
-                className="field"
-                type="date"
-                value={blockDraft.startDate}
-                onChange={(e) => setBlockDraft({ ...blockDraft, startDate: e.target.value })}
-                aria-label="block starts"
-              />
-              <input
-                className="field"
-                type="date"
-                value={blockDraft.endDate}
-                onChange={(e) => setBlockDraft({ ...blockDraft, endDate: e.target.value })}
-                aria-label="block ends"
-              />
-            </div>
-            <button type="button" className="btn ghost" onClick={addBlock}>
-              add it
-            </button>
-          </div>
-        ) : null}
 
         <button type="submit" className="btn" disabled={busy}>
           {busy ? 'creating…' : 'create trip & get my link →'}

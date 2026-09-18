@@ -11,6 +11,8 @@ import { HostDashboard } from './screens/HostDashboard';
 import { AwardSlot } from './screens/AwardSlot';
 import { CalendarSync } from './screens/CalendarSync';
 import { PartyMerge } from './screens/PartyMerge';
+import { HostPlanDetail } from './screens/HostPlanDetail';
+import { TripSettings } from './screens/TripSettings';
 import { ScreenIndex } from './screens/ScreenIndex';
 
 const TOKEN = '([a-z0-9]{8,48})';
@@ -46,6 +48,14 @@ const ROUTES: { pattern: RegExp; render: (params: string[]) => ReactElement }[] 
     render: ([t]) => <CalendarSync hostToken={t} />,
   },
   { pattern: new RegExp(`^/t/${TOKEN}/merge/?$`), render: ([t]) => <PartyMerge hostToken={t} /> },
+  {
+    pattern: new RegExp(`^/t/${TOKEN}/settings/?$`),
+    render: ([t]) => <TripSettings hostToken={t} />,
+  },
+  {
+    pattern: new RegExp(`^/t/${TOKEN}/plan/([a-z0-9_]{4,40})/?$`),
+    render: ([t, threadId]) => <HostPlanDetail hostToken={t} threadId={threadId} />,
+  },
   { pattern: new RegExp(`^/t/${TOKEN}/?$`), render: ([t]) => <HostDashboard hostToken={t} /> },
 ];
 

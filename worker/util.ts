@@ -11,20 +11,28 @@ export interface Env {
 export {
   BID_WINDOW_HOURS,
   EXPIRY_HOURS_BEFORE_SLOT,
+  PLAN_HOURS,
   SOFT_HOLD_NUDGE_HOURS,
   TRIP_TZ,
   addDays,
+  busyLevelFor,
   dayOfMonth,
   eachDate,
   hoursBetween,
   isDate,
   isTime,
+  mergeSpans,
   slotInstant,
   slotKeyOf,
   slotLabel,
+  socialDayCoverage,
+  spansOverlap,
+  toMinutes,
+  toTime,
   weekdayIndex,
   weekdayName,
 } from '../shared/dates';
+export type { Span } from '../shared/dates';
 
 export function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {

@@ -121,3 +121,70 @@ export function eachDate(startDate: string, endDate: string): string[] {
 }
 
 export const slotKeyOf = (date: string, time: string | null): string => `${date}|${time ?? ''}`;
+
+// ---------------------------------------------------------------------------
+// Times within a day, as minutes from midnight. Used to work out how much of
+// a day is actually taken, rather than treating any commitment as a whole day.
+// ---------------------------------------------------------------------------
+
+/** The part of the day worth counting: nobody minds being "busy" at 4am. */
+export const SOCIAL_DAY_START = 8 * 60; // 08:00
+export const SOCIAL_DAY_END = 23 * 60; // 23:00
+const SOCIAL_MINUTES = SOCIAL_DAY_END - SOCIAL_DAY_START;
+
+/** At or above this share of the social day taken, the day reads as busy. */
+const BUSY_THRESHOLD = 0.7;
+
+/** How long a plan is assumed to run, for calendar exports and overlaps. */
+export const PLAN_HOURS = 2;
+
+export const toMinutes = (time: string): number => {
+  const [hh, mm] = time.split(':').map(Number);
+  return hh * 60 + mm;
+};
+
+export const toTime = (minutes: number): string => {
+  const clamped = Math.max(0, Math.min(24 * 60, Math.round(minutes)));
+  const hh = Math.floor(clamped / 60);
+  const mm = clamped % 60;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+};
+
+export type Span = [start: number, end: number];
+
+/** Sort and combine overlapping or touching spans. */
+export function mergeSpans(spans: Span[]): Span[] {
+  const sorted = [...spans].filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+  const out: Span[] = [];
+  for (const span of sorted) {
+    const last = out[out.length - 1];
+    if (last && span[0] <= last[1]) last[1] = Math.max(last[1], span[1]);
+    else out.push([span[0], span[1]]);
+  }
+  return out;
+}
+
+export const spansOverlap = (a: Span, b: Span): boolean => a[0] < b[1] && b[0] < a[1];
+
+/** How much of the social day these spans cover, as a share from 0 to 1. */
+export function socialDayCoverage(spans: Span[]): number {
+  let covered = 0;
+  for (const [start, end] of mergeSpans(spans)) {
+    covered += Math.max(
+      0,
+      Math.min(end, SOCIAL_DAY_END) - Math.max(start, SOCIAL_DAY_START),
+    );
+  }
+  return Math.min(1, covered / SOCIAL_MINUTES);
+}
+
+export function busyLevelFor(spans: Span[], hasUntimedPlan = false): 'free' | 'some' | 'busy' {
+  const coverage = socialDayCoverage(spans);
+  if (coverage >= BUSY_THRESHOLD) return 'busy';
+  if (coverage > 0 || hasUntimedPlan) return 'some';
+  return 'free';
+}
+
+/** "9:30am–12pm" */
+export const windowLabel = (start: string, end: string): string =>
+  `${timeLabel(start)}–${timeLabel(end)}`;

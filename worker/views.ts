@@ -19,13 +19,19 @@ import type {
 import {
   BID_WINDOW_HOURS,
   EXPIRY_HOURS_BEFORE_SLOT,
+  PLAN_HOURS,
   SOFT_HOLD_NUDGE_HOURS,
+  type Span,
+  busyLevelFor,
   dayOfMonth,
   eachDate,
   hoursBetween,
+  mergeSpans,
   slotInstant,
   slotKeyOf,
   slotLabel,
+  toMinutes,
+  toTime,
   weekdayIndex,
   weekdayName,
 } from './util';
@@ -61,6 +67,7 @@ export interface ThreadRow {
   fidelity: number;
   slot_date: string | null;
   slot_time: string | null;
+  candidate_dates: string;
   plan_note: string | null;
   plus_one: string | null;
   state: ThreadState;
@@ -88,6 +95,10 @@ export interface BusyBlockRow {
   label: string;
   start_date: string;
   end_date: string;
+  start_time: string | null;
+  end_time: string | null;
+  /** "" = every day in the range, else digits 0-6 with 0 = Sunday. */
+  weekdays: string;
 }
 
 export interface AwardRow {
@@ -98,6 +109,31 @@ export interface AwardRow {
 }
 
 // --- shared derivations ----------------------------------------------------
+
+export const parseDates = (csv: string): string[] =>
+  csv
+    .split(',')
+    .map((d) => d.trim())
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .sort();
+
+/** Does this block apply on this date, given its range and weekday filter? */
+function blockCoversDate(block: BusyBlockRow, date: string): boolean {
+  if (date < block.start_date || date > block.end_date) return false;
+  const filter = block.weekdays ?? '';
+  return filter === '' || filter.includes(String(weekdayIndex(date)));
+}
+
+/** The minute spans a block takes on a date; a whole day if it has no times. */
+function blockSpansOn(block: BusyBlockRow, date: string): Span[] {
+  if (!blockCoversDate(block, date)) return [];
+  if (!block.start_time || !block.end_time) return [[0, 24 * 60]];
+  const start = toMinutes(block.start_time);
+  const end = toMinutes(block.end_time);
+  // An overnight block (22:00–02:00) runs to the end of the day here; the
+  // early-hours remainder is outside the social window anyway.
+  return end > start ? [[start, end]] : [[start, 24 * 60]];
+}
 
 export function tripSummary(trip: TripRow): TripSummary {
   return {
@@ -185,6 +221,7 @@ function bidViews(bids: BidRow[], guests: Map<string, GuestRow>, meId: string | 
 }
 
 export function threadView(thread: ThreadRow, now: Date): ThreadView {
+  const candidateDates = parseDates(thread.candidate_dates);
   const hoursUntilSlot = thread.slot_date
     ? Math.round(hoursBetween(now, slotInstant(thread.slot_date, thread.slot_time)))
     : null;
@@ -196,6 +233,7 @@ export function threadView(thread: ThreadRow, now: Date): ThreadView {
     fidelity: thread.fidelity as Fidelity,
     slotDate: thread.slot_date,
     slotTime: thread.slot_time,
+    candidateDates,
     planNote: thread.plan_note,
     plusOne: thread.plus_one,
     state: thread.state,
@@ -219,24 +257,43 @@ export function threadView(thread: ThreadRow, now: Date): ThreadView {
  * How full the trip is, with no names and no plan details — this is the only
  * thing one guest learns about another, and it is the reason the app needs a
  * server rather than a database the browser talks to directly.
+ *
+ * Reported per day as free, partly taken, or busy, with the taken stretches
+ * as bare times. A day with work in the middle of it is not a busy day, so a
+ * guest can see the gaps and pick around them.
  */
 export function busyDays(
   trip: TripRow,
   threads: ThreadRow[],
   blocks: BusyBlockRow[],
 ): BusyDay[] {
-  const busy = new Set<string>();
-  for (const t of threads) {
-    if (!t.slot_date) continue;
-    if (t.state === 'soft_held' || t.state === 'confirmed') busy.add(t.slot_date);
-  }
-  for (const b of blocks) for (const d of eachDate(b.start_date, b.end_date)) busy.add(d);
-  return eachDate(trip.start_date, trip.end_date).map((date) => ({
-    date,
-    dayOfMonth: dayOfMonth(date),
-    weekday: weekdayName(date),
-    busy: busy.has(date),
-  }));
+  return eachDate(trip.start_date, trip.end_date).map((date) => {
+    const spans: Span[] = [];
+    let hasUntimedPlan = false;
+
+    for (const block of blocks) spans.push(...blockSpansOn(block, date));
+
+    for (const thread of threads) {
+      if (thread.slot_date !== date) continue;
+      if (thread.state !== 'soft_held' && thread.state !== 'confirmed') continue;
+      if (thread.slot_time) {
+        const start = toMinutes(thread.slot_time);
+        spans.push([start, start + PLAN_HOURS * 60]);
+      } else {
+        // Something is happening that day but at no stated time yet.
+        hasUntimedPlan = true;
+      }
+    }
+
+    const merged = mergeSpans(spans);
+    return {
+      date,
+      dayOfMonth: dayOfMonth(date),
+      weekday: weekdayName(date),
+      level: busyLevelFor(merged, hasUntimedPlan),
+      windows: merged.map(([start, end]) => ({ start: toTime(start), end: toTime(end) })),
+    };
+  });
 }
 
 export function guestPayload(
@@ -276,27 +333,46 @@ export function guestPayload(
   };
 }
 
-function hostThreadRow(thread: ThreadRow, guest: GuestRow): HostThreadRow {
-  const where = thread.slot_date
-    ? slotLabel(thread.slot_date, thread.slot_time)
-    : (thread.plan_note ?? 'no date yet');
-  const suffix = thread.state === 'candidate' && thread.slot_date ? '?' : '';
-  const tick = thread.state === 'confirmed' ? ' ✓' : '';
-  const who =
-    guest.relationship === 'work' ? `${guest.name} (work)` : guest.name;
+function hostThreadRow(
+  thread: ThreadRow,
+  guest: GuestRow,
+  partyWith: string[],
+  contested: boolean,
+): HostThreadRow {
+  const candidateDates = parseDates(thread.candidate_dates);
+  const who = guest.relationship === 'work' ? `${guest.name} (work)` : guest.name;
+
+  let where: string;
+  if (thread.slot_date) {
+    where = slotLabel(thread.slot_date, thread.slot_time);
+    if (thread.state === 'needs_time') where += ' · needs a time';
+    else if (thread.state === 'candidate') where += '?';
+  } else if (candidateDates.length) {
+    // "Fri 9/25 or Sat 9/26" — the days they offered.
+    where = candidateDates.map((d) => slotLabel(d, null)).join(' or ');
+  } else {
+    where = 'no day yet';
+  }
+
   return {
     threadId: thread.id,
     guestId: guest.id,
     guestName: guest.name,
+    guestEmail: guest.email,
     relationship: guest.relationship,
-    label: `${who} · ${where}${suffix}${tick}`,
+    label: `${who} · ${where}${thread.state === 'confirmed' ? ' ✓' : ''}`,
     state: thread.state,
+    fidelity: thread.fidelity as Fidelity,
     slotDate: thread.slot_date,
     slotTime: thread.slot_time,
+    candidateDates,
     planNote: thread.plan_note,
+    plusOne: thread.plus_one,
     partyId: thread.party_id,
+    partyWith,
     guestLocked: !!thread.guest_locked_at,
     hostLocked: !!thread.host_locked_at,
+    contested,
   };
 }
 
@@ -334,23 +410,36 @@ function calendar(
   contests: Map<string, ThreadRow[]>,
 ): CalendarDay[] {
   const contestedDates = new Set([...contests.keys()].map((k) => k.split('|')[0]));
-  const blocked = new Set<string>();
-  for (const b of blocks) for (const d of eachDate(b.start_date, b.end_date)) blocked.add(d);
+
+  // Whole-day blocks read differently from a working day with evenings free.
+  const blocked = new Map<string, 'busy' | 'partly_busy'>();
+  for (const date of eachDate(trip.start_date, trip.end_date)) {
+    const spans = blocks.flatMap((b) => blockSpansOn(b, date));
+    const level = busyLevelFor(mergeSpans(spans));
+    if (level === 'busy') blocked.set(date, 'busy');
+    else if (level === 'some') blocked.set(date, 'partly_busy');
+  }
 
   const rank: Record<Exclude<DayMark, null>, number> = {
-    contested: 5,
-    confirmed: 4,
-    soft_held: 3,
-    candidate: 2,
-    busy: 1,
+    contested: 6,
+    confirmed: 5,
+    soft_held: 4,
+    candidate: 3,
+    busy: 2,
+    partly_busy: 1,
   };
 
   return eachDate(trip.start_date, trip.end_date).map((date) => {
-    let mark: DayMark = blocked.has(date) ? 'busy' : null;
+    let mark: DayMark = blocked.get(date) ?? null;
     if (contestedDates.has(date)) mark = 'contested';
     for (const t of threads) {
-      if (t.slot_date !== date || t.state === 'released' || t.state === 'floated') continue;
-      const candidate = t.state as Exclude<DayMark, null>;
+      if (t.state === 'released' || t.state === 'floated') continue;
+      // A day-level plan colors every day it is still offered on.
+      const dates = t.slot_date ? [t.slot_date] : parseDates(t.candidate_dates);
+      if (!dates.includes(date)) continue;
+      // needs_time is still a candidate as far as the calendar is concerned.
+      const candidate: Exclude<DayMark, null> =
+        t.state === 'needs_time' ? 'candidate' : (t.state as Exclude<DayMark, null>);
       if (mark === null || rank[candidate] > rank[mark]) mark = candidate;
     }
     return {
@@ -387,17 +476,37 @@ export function hostPayload(
     };
   });
 
+  // Who is merged with whom, so a plan can name its party without a join.
+  const partyMembers = new Map<string, string[]>();
+  for (const t of threads) {
+    if (!t.party_id) continue;
+    const name = guestMap.get(t.guest_id)?.name;
+    if (name) partyMembers.set(t.party_id, [...(partyMembers.get(t.party_id) ?? []), name]);
+  }
+
+  const contestedThreadIds = new Set(
+    [...contests.values()].flatMap((list) => list.map((t) => t.id)),
+  );
+
   const rows = threads
     .map((t) => {
       const guest = guestMap.get(t.guest_id);
-      return guest ? hostThreadRow(t, guest) : null;
+      if (!guest) return null;
+      const partyWith = (t.party_id ? (partyMembers.get(t.party_id) ?? []) : []).filter(
+        (n) => n !== guest.name,
+      );
+      return hostThreadRow(t, guest, partyWith, contestedThreadIds.has(t.id));
     })
     .filter((r): r is HostThreadRow => r !== null);
 
   const busyBlocks: BusyBlock[] = blocks.map((b) => ({
+    id: b.id,
     label: b.label,
     startDate: b.start_date,
     endDate: b.end_date,
+    startTime: b.start_time,
+    endTime: b.end_time,
+    weekdays: (b.weekdays ?? '').split('').map(Number).filter(Number.isFinite),
   }));
 
   return {

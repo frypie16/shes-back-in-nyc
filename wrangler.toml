@@ -17,7 +17,7 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "shes-back-in-nyc"
-database_id = "080c3b30-ebd4-49ea-ae46-cc2ef699774d"
+database_id = "REPLACE_WITH_YOUR_DATABASE_ID"
 
 # Hourly: send the 72h check-in nudge and auto-release soft-holds that were
 # never locked in. This is the trip state machine's clock — a static site

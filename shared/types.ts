@@ -8,13 +8,23 @@ export type Relationship = 'family' | 'friend' | 'work';
 /**
  * How committed a guest's slot is. This is the state machine from the design's
  * status timeline, and each state maps to one MTA line color.
- *   floated   grey    — "sometime that week"
- *   candidate yellow  — a specific day is on the table
- *   soft_held orange  — tentatively theirs, auto-releases 24h before
- *   confirmed green   — both sides locked it in
- *   released  —       — the hold lapsed or the guest lost a bidding war
+ *   floated    grey    — "sometime that week", no day yet
+ *   candidate  yellow  — one or more days are on the table
+ *   needs_time yellow  — the day is settled, the time is not
+ *   soft_held  orange  — tentatively theirs, auto-releases 24h before
+ *   confirmed  green   — both sides locked it in
+ *   released   —       — the hold lapsed or the guest lost a bidding war
+ *
+ * Nothing can reach confirmed without a time: needs_time is the gate that
+ * stops a day-level plan being locked in as "Friday, at no time at all".
  */
-export type ThreadState = 'floated' | 'candidate' | 'soft_held' | 'confirmed' | 'released';
+export type ThreadState =
+  | 'floated'
+  | 'candidate'
+  | 'needs_time'
+  | 'soft_held'
+  | 'confirmed'
+  | 'released';
 
 /** 0 = just a vibe, 1 = a day or two, 2 = exact time. */
 export type Fidelity = 0 | 1 | 2;
@@ -27,18 +37,43 @@ export interface TripSummary {
   endDate: string; // yyyy-mm-dd
 }
 
+/**
+ * Something already in the host's diary. A block can cover whole days, or just
+ * part of each day, and can repeat on chosen weekdays — so "work, 9:30 to
+ * 5:30, weekdays" is one block rather than ten.
+ */
 export interface BusyBlock {
+  id?: string;
   label: string;
   startDate: string;
   endDate: string;
+  /** "HH:MM", or null for all day. Both times are set together. */
+  startTime: string | null;
+  endTime: string | null;
+  /** Weekday numbers it applies to, 0 = Sunday. Empty means every day. */
+  weekdays: number[];
 }
+
+/** A stretch of a day that is taken, with no label — times only. */
+export interface BusyWindow {
+  start: string; // "HH:MM"
+  end: string; // "HH:MM"
+}
+
+/**
+ * How full one day is: free, partly taken, or effectively gone. A day with
+ * work in the middle of it is not a busy day, and saying so was wrong.
+ */
+export type BusyLevel = 'free' | 'some' | 'busy';
 
 /** One day of the trip, with no names attached — what guests are allowed to see. */
 export interface BusyDay {
   date: string; // yyyy-mm-dd
   dayOfMonth: number;
   weekday: string; // "Thu"
-  busy: boolean;
+  level: BusyLevel;
+  /** The taken stretches, unlabeled, so a guest can pick around them. */
+  windows: BusyWindow[];
 }
 
 export interface GuestIdentity {
@@ -52,6 +87,8 @@ export interface ThreadView {
   fidelity: Fidelity;
   slotDate: string | null;
   slotTime: string | null;
+  /** The days offered when the guest picked "a day or two". */
+  candidateDates: string[];
   planNote: string | null;
   plusOne: string | null;
   state: ThreadState;
@@ -98,15 +135,24 @@ export interface HostThreadRow {
   threadId: string;
   guestId: string;
   guestName: string;
+  guestEmail: string;
   relationship: Relationship;
   label: string; // "Mom · Sat 9/20"
   state: ThreadState;
+  fidelity: Fidelity;
   slotDate: string | null;
   slotTime: string | null;
+  /** Days the guest offered, for the host to choose between. */
+  candidateDates: string[];
   planNote: string | null;
+  plusOne: string | null;
   partyId: string | null;
+  /** Other guests merged into the same party. */
+  partyWith: string[];
   guestLocked: boolean;
   hostLocked: boolean;
+  /** The slot this plan sits on is contested, so it needs awarding first. */
+  contested: boolean;
 }
 
 export interface HostContestRow {
@@ -126,7 +172,14 @@ export interface MergeRequestRow {
 }
 
 /** What a day is marked as on the host calendar, strongest signal wins. */
-export type DayMark = 'contested' | 'confirmed' | 'soft_held' | 'candidate' | 'busy' | null;
+export type DayMark =
+  | 'contested'
+  | 'confirmed'
+  | 'soft_held'
+  | 'candidate'
+  | 'busy'
+  | 'partly_busy'
+  | null;
 
 export interface CalendarDay {
   date: string;
@@ -172,10 +225,21 @@ export interface IdentifyResult {
   returning: boolean;
 }
 
+export interface UpdateTripBody {
+  title: string;
+  hostName: string;
+  headline: string;
+  startDate: string;
+  endDate: string;
+}
+
 export interface AvailabilityBody {
   fidelity: Fidelity;
+  /** Used at fidelity 2 (an exact slot). */
   slotDate: string | null;
   slotTime: string | null;
+  /** Used at fidelity 1: every day that would work. */
+  candidateDates: string[];
   planNote: string | null;
   plusOne: string | null;
 }

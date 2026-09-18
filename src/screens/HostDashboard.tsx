@@ -9,8 +9,15 @@ import { useResource } from '../lib/useResource';
 import { Alert, Dead, Loading, Screen } from '../components/Screen';
 import { HostCalendar } from '../components/HostCalendar';
 
-/** The order plans are listed in: loudest problem first. */
-const SECTIONS: ThreadState[] = ['soft_held', 'candidate', 'confirmed', 'floated', 'released'];
+/** The order plans are listed in: things wanting a decision first. */
+const SECTIONS: ThreadState[] = [
+  'needs_time',
+  'soft_held',
+  'candidate',
+  'confirmed',
+  'floated',
+  'released',
+];
 
 /**
  * The host's home: the trip as a calendar, then everything that wants a
@@ -120,11 +127,7 @@ export function HostDashboard({ hostToken }: { hostToken: string }) {
           <div key={state}>
             <div className="tag">{STATE_LABEL[state]}</div>
             {rows.map((row) => (
-              <ThreadSlat
-                key={row.threadId}
-                row={row}
-                onLock={() => void host.run(() => api.hostLock(hostToken, row.threadId))}
-              />
+              <ThreadSlat key={row.threadId} row={row} hostToken={hostToken} />
             ))}
           </div>
         );
@@ -145,35 +148,35 @@ export function HostDashboard({ hostToken }: { hostToken: string }) {
         >
           all threads
         </button>
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={() => navigate(`/t/${hostToken}/settings`)}
+        >
+          trip settings
+        </button>
       </div>
     </Screen>
   );
 }
 
-function ThreadSlat({ row, onLock }: { row: HostThreadRow; onLock: () => void }) {
+/**
+ * Tapping a plan opens it. It used to lock the plan in on the spot, which made
+ * a decision out of a glance.
+ */
+function ThreadSlat({ row, hostToken }: { row: HostThreadRow; hostToken: string }) {
   const color = STATE_COLOR[row.state];
-  const lockable = row.state === 'soft_held' || row.state === 'candidate';
-
-  if (!lockable) {
-    return (
-      <div className="slat" style={{ borderColor: color }}>
-        <span>{row.label}</span>
-        <span className="dot" style={{ background: color }} />
-      </div>
-    );
-  }
-
   return (
     <button
       type="button"
       className="slat tappable"
       style={{ borderColor: color }}
-      onClick={onLock}
-      title={row.hostLocked ? 'you have locked this in' : 'tap to lock this in'}
+      onClick={() => navigate(`/t/${hostToken}/plan/${row.threadId}`)}
+      title={`open ${row.guestName}'s plan`}
     >
       <span>
         {row.label}
-        {row.hostLocked ? ' · you’re in' : ''}
+        {row.hostLocked && !row.guestLocked ? ' · you’re in' : ''}
       </span>
       <span className="dot" style={{ background: color }} />
     </button>

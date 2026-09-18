@@ -18,6 +18,8 @@ export const LINE = {
 export const STATE_COLOR: Record<ThreadState, string> = {
   floated: LINE.grey,
   candidate: LINE.yellow,
+  // Still a candidate, just narrowed to one day — same line, own label.
+  needs_time: LINE.yellow,
   soft_held: LINE.orange,
   confirmed: LINE.green,
   released: LINE.rule,
@@ -27,6 +29,7 @@ export const STATE_COLOR: Record<ThreadState, string> = {
 export const STATE_TEXT: Record<ThreadState, string> = {
   floated: LINE.ink,
   candidate: LINE.ink,
+  needs_time: LINE.ink,
   soft_held: '#fff',
   confirmed: '#fff',
   released: LINE.ink,
@@ -35,6 +38,7 @@ export const STATE_TEXT: Record<ThreadState, string> = {
 export const STATE_LABEL: Record<ThreadState, string> = {
   floated: 'floated',
   candidate: 'candidate',
+  needs_time: 'needs a time',
   soft_held: 'soft-held',
   confirmed: 'confirmed',
   released: 'released',
@@ -46,8 +50,18 @@ export const DAY_MARK_STYLE: Record<Exclude<DayMark, null>, { background: string
     confirmed: { background: LINE.green, color: '#fff' },
     soft_held: { background: LINE.orange, color: LINE.ink },
     candidate: { background: LINE.yellow, color: LINE.ink },
-    busy: { background: LINE.rule, color: LINE.ink },
+    busy: { background: LINE.grey, color: LINE.ink },
+    // Part of the day taken: the grey shows through rather than filling.
+    partly_busy: { background: LINE.rule, color: LINE.ink },
   };
 
-/** The order a plan moves through, for the status timeline. */
+/**
+ * The order a plan moves through, for the status timeline. needs_time sits at
+ * the candidate step rather than adding a fifth dot.
+ */
 export const PROGRESSION: ThreadState[] = ['floated', 'candidate', 'soft_held', 'confirmed'];
+
+export function progressionIndex(state: ThreadState): number {
+  if (state === 'needs_time') return PROGRESSION.indexOf('candidate');
+  return PROGRESSION.indexOf(state);
+}

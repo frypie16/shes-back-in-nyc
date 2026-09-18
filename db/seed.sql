@@ -23,8 +23,12 @@ VALUES ('trip_demo', 'devhosttoken0001', 'devinvitetoken01', 'NYC — Climate We
         'SHE''S BACK.', date('now', '+3 days'), date('now', '+13 days'),
         strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-6 days'));
 
-INSERT INTO busy_blocks (id, trip_id, label, start_date, end_date) VALUES
-  ('bb_demo_1', 'trip_demo', 'Hackathon', date('now', '+6 days'), date('now', '+7 days'));
+-- An all-day block, plus a part-day weekday block with a lunch gap, so the
+-- three busy levels and the "free evenings" case all show up in the demo.
+INSERT INTO busy_blocks (id, trip_id, label, start_date, end_date, start_time, end_time, weekdays) VALUES
+  ('bb_demo_1', 'trip_demo', 'Hackathon', date('now', '+6 days'), date('now', '+7 days'), NULL, NULL, ''),
+  ('bb_demo_2', 'trip_demo', 'Work',      date('now', '+3 days'), date('now', '+13 days'), '09:30', '12:00', '12345'),
+  ('bb_demo_3', 'trip_demo', 'Work',      date('now', '+3 days'), date('now', '+13 days'), '13:30', '17:30', '12345');
 
 INSERT INTO guests (id, trip_id, token, name, email, relationship, created_at) VALUES
   ('g_tar',   'trip_demo', 'devguesttar0001',  'Tar',   'tar@example.com',   'friend', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 days')),
@@ -36,16 +40,16 @@ INSERT INTO guests (id, trip_id, token, name, email, relationship, created_at) V
   ('g_dad',   'trip_demo', 'devguestdad00001', 'Dad',   'dad@example.com',   'family', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 days'));
 
 -- Tar and Jamie both called the same 7pm slot → contested, bidding still open.
-INSERT INTO threads (id, trip_id, guest_id, fidelity, slot_date, slot_time, plan_note, plus_one, state, soft_held_at, guest_locked_at, host_locked_at, nudged_at, released_reason, party_id, updated_at) VALUES
-  ('t_tar',   'trip_demo', 'g_tar',   2, date('now', '+5 days'), '19:00', 'that ramen spot', NULL,    'candidate', NULL, NULL, NULL, NULL, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-8 hours')),
-  ('t_jamie', 'trip_demo', 'g_jamie', 2, date('now', '+5 days'), '19:00', 'dinner',          NULL,    'candidate', NULL, NULL, NULL, NULL, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 hours')),
+INSERT INTO threads (id, trip_id, guest_id, fidelity, slot_date, slot_time, candidate_dates, plan_note, plus_one, state, soft_held_at, guest_locked_at, host_locked_at, nudged_at, released_reason, party_id, updated_at) VALUES
+  ('t_tar',   'trip_demo', 'g_tar',   2, date('now', '+5 days'), '19:00', '', 'that ramen spot', NULL,    'candidate', NULL, NULL, NULL, NULL, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-8 hours')),
+  ('t_jamie', 'trip_demo', 'g_jamie', 2, date('now', '+5 days'), '19:00', '', 'dinner',          NULL,    'candidate', NULL, NULL, NULL, NULL, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 hours')),
   -- Sam named Priya in "add a friend to the plan" → merge request on the dashboard.
-  ('t_sam',   'trip_demo', 'g_sam',   0, NULL,                   NULL,    'that week',       'Priya', 'floated',   NULL, NULL, NULL, NULL, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-4 days')),
-  ('t_priya', 'trip_demo', 'g_priya', 0, NULL,                   NULL,    'that week',       NULL,    'floated',   NULL, NULL, NULL, NULL, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-4 days')),
+  ('t_sam',   'trip_demo', 'g_sam',   0, NULL,                   NULL,    '', 'that week',       'Priya', 'floated',   NULL, NULL, NULL, NULL, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-4 days')),
+  ('t_priya', 'trip_demo', 'g_priya', 1, date('now', '+9 days'), NULL,    '', 'that week',       NULL,    'needs_time',   NULL, NULL, NULL, NULL, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-4 days')),
   -- Held for 80 hours with nobody locking it in → the 72h check-in nudge fires.
-  ('t_mom',   'trip_demo', 'g_mom',   2, date('now', '+8 days'), '13:00', 'coffee',          NULL,    'soft_held', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-80 hours'), NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-80 hours'), NULL, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-80 hours')),
-  ('t_alex',  'trip_demo', 'g_alex',  1, date('now', '+7 days'), NULL,    'quick coffee',    NULL,    'candidate', NULL, NULL, NULL, NULL, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-3 days')),
-  ('t_dad',   'trip_demo', 'g_dad',   2, date('now', '+4 days'), '19:00', 'dinner',          NULL,    'confirmed', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 days'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 days'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 days'), NULL, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 days'));
+  ('t_mom',   'trip_demo', 'g_mom',   2, date('now', '+8 days'), '13:00', '', 'coffee',          NULL,    'soft_held', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-80 hours'), NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-80 hours'), NULL, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-80 hours')),
+  ('t_alex',  'trip_demo', 'g_alex',  1, NULL,                   NULL,    date('now','+7 days')||','||date('now','+10 days')||','||date('now','+11 days'), 'quick coffee', NULL, 'candidate', NULL, NULL, NULL, NULL, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-3 days')),
+  ('t_dad',   'trip_demo', 'g_dad',   2, date('now', '+4 days'), '19:00', '', 'dinner',          NULL,    'confirmed', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 days'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 days'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 days'), NULL, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 days'));
 
 INSERT INTO bids (id, trip_id, slot_key, guest_id, text, created_at) VALUES
   ('bid_1', 'trip_demo', date('now', '+5 days') || '|19:00', 'g_tar',   '🐑 bring a sheep',            strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-6 hours')),

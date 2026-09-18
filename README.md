@@ -12,14 +12,18 @@ Built from the Claude Design handoff in `project/` — see
 **Art direction:** paper cutouts on kraft paper, and a simplified New York MTA
 subway palette where each line color means exactly one thing:
 
-| Color  | State     | Means                                     |
-| ------ | --------- | ----------------------------------------- |
-| grey   | floated   | sometime that week, no day yet            |
-| yellow | candidate | a day is on the table                     |
-| orange | soft-held | tentatively yours, auto-releases          |
-| green  | confirmed | both sides locked it in                   |
-| red    | contested | two people want it, bidding is open       |
-| blue   | —         | navigation and merged party threads       |
+| Color  | State        | Means                                  |
+| ------ | ------------ | -------------------------------------- |
+| grey   | floated      | sometime that week, no day yet          |
+| yellow | candidate    | one or more days are on the table       |
+| yellow | needs a time | the day is settled, the time is not     |
+| orange | soft-held    | tentatively yours, auto-releases        |
+| green  | confirmed    | both sides locked it in                 |
+| red    | contested    | two people want it, bidding is open     |
+| blue   | —            | navigation and merged party threads     |
+
+Nothing reaches confirmed without a time on it. "Needs a time" is the gate:
+a day-level plan cannot be locked in as "Friday, at no time at all".
 
 ## Running it
 
@@ -30,7 +34,9 @@ npm run db:seed     # optional, in another shell: demo trip with a live bidding 
 ```
 
 The tables create themselves on the first request, so there is no migration
-step locally either.
+step locally either. One ordering catch: on a database created by an older
+version, load a page once before seeding, so the column migrations have run —
+otherwise the seed's inserts fail against the old table shape.
 
 Open http://localhost:5173. With the demo data seeded:
 
@@ -139,6 +145,19 @@ the same exact slot, resolved by bidding and an award. A merge is two guests
 who would be happy together, and it is derived: name another guest in "add a
 friend to the plan" and the host sees a merge request.
 
+**A busy day is not a day written off.** A busy block carries optional times
+and an optional weekday repeat, so "work, 9:30 to 5:30, weekdays" is one row.
+Each day is then reported to guests as free, partly taken, or mostly booked,
+with the taken stretches as bare times and no labels — enough to pick around
+your working day, not enough to read your diary. The threshold is 70% of an
+08:00–23:00 social day, in `shared/dates.ts`.
+
+**The host decides, never by accident.** Tapping a plan on the dashboard opens
+it in full — who, what they said, how precise they were, who they want to
+bring — and every action from there is its own deliberate press. Picking a day
+for a vague plan hands it back to the guest for a time rather than confirming
+anything.
+
 ## Deliberate differences from the mock
 
 - **The fake "9:41" status bar is gone**, replaced by a quiet trip name and
@@ -160,6 +179,17 @@ friend to the plan" and the host sees a merge request.
   resolved through the real UTC offset for each date so the 24h expiry does not
   drift across a DST change. Change that one constant for a trip elsewhere.
 
+## Housekeeping as the host
+
+**Trip settings** (`/t/<host token>/settings`) is where you change the dates,
+your name and the headline after the trip exists, manage busy blocks, and
+clear out guests. Removing a guest deletes their plan and bids and stops their
+link working; it asks twice. "Remove every guest" needs the words typed out,
+and keeps the trip, the dates and the blocks.
+
+To remove one person, open their plan from the dashboard — the remove button is
+at the bottom, behind a confirmation.
+
 ## Not built yet
 
 - **Email or push notifications.** The 72h nudge appears in-app when a guest
@@ -168,6 +198,9 @@ friend to the plan" and the host sees a merge request.
   chase people yourself.
 - **Live updates.** Screens load fresh data on navigation, but do not update
   while you watch them. Refresh to see a new bid.
-- **Editing a trip** after creating it, and deleting one.
+- **Deleting a whole trip.** You can empty it of guests, not remove it.
 - **Guest-facing "your note was received"** acknowledgement, and the empty
   state for a guest who opens the link before you have set your dates.
+- **Recurring blocks beyond a weekday repeat** — no "first Tuesday of the
+  month", and a block with a gap in it (work either side of lunch) is two
+  blocks rather than one.

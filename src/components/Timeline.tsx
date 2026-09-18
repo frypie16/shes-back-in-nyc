@@ -1,12 +1,19 @@
 import type { ThreadState } from '../../shared/types';
-import { LINE, PROGRESSION, STATE_COLOR, STATE_LABEL, STATE_TEXT } from '../lib/lines';
+import {
+  LINE,
+  PROGRESSION,
+  STATE_COLOR,
+  STATE_LABEL,
+  STATE_TEXT,
+  progressionIndex,
+} from '../lib/lines';
 
 /**
  * floated → candidate → soft-held → confirmed, with the current step called
  * out. Steps already passed get a tick, the one ahead stays an empty circle.
  */
 export function Timeline({ state }: { state: ThreadState }) {
-  const current = PROGRESSION.indexOf(state);
+  const current = progressionIndex(state);
   return (
     <div className="timeline">
       {PROGRESSION.map((step, i) => {
@@ -27,7 +34,8 @@ export function Timeline({ state }: { state: ThreadState }) {
               {passed ? '✓' : active ? '●' : '○'}
             </div>
             <div className={`tl-label${active ? ' active' : ''}`}>
-              {STATE_LABEL[step]}
+              {/* At the candidate step, say which of the two it is. */}
+              {active && state === 'needs_time' ? STATE_LABEL.needs_time : STATE_LABEL[step]}
               {active ? ' — you are here' : ''}
             </div>
           </div>

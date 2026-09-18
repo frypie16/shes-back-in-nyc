@@ -25,12 +25,17 @@ export const SCHEMA: string[] = [
     created_at   TEXT NOT NULL
   )`,
 
+  // A block can cover whole days (start_time/end_time null), part of each day,
+  // and only certain weekdays — so "work, 9:30 to 5:30, weekdays" is one row.
   `CREATE TABLE IF NOT EXISTS busy_blocks (
     id         TEXT PRIMARY KEY,
     trip_id    TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
     label      TEXT NOT NULL,
     start_date TEXT NOT NULL,
-    end_date   TEXT NOT NULL
+    end_date   TEXT NOT NULL,
+    start_time TEXT,
+    end_time   TEXT,
+    weekdays   TEXT NOT NULL DEFAULT ''   -- "" = every day, else digits 0-6
   )`,
   `CREATE INDEX IF NOT EXISTS idx_busy_trip ON busy_blocks(trip_id)`,
 
@@ -56,6 +61,8 @@ export const SCHEMA: string[] = [
     fidelity        INTEGER NOT NULL DEFAULT 0,
     slot_date       TEXT,
     slot_time       TEXT,
+    -- Comma-separated yyyy-mm-dd, the days offered at "a day or two".
+    candidate_dates TEXT NOT NULL DEFAULT '',
     plan_note       TEXT,
     plus_one        TEXT,
     state           TEXT NOT NULL DEFAULT 'floated',
@@ -92,3 +99,23 @@ export const SCHEMA: string[] = [
     PRIMARY KEY (trip_id, slot_key)
   )`,
 ];
+
+/**
+ * Columns added after the first deploy. SQLite has no "ADD COLUMN IF NOT
+ * EXISTS", and CREATE TABLE IF NOT EXISTS leaves an existing table alone, so
+ * these run separately and a "duplicate column" error means already applied.
+ *
+ * Only ever append here, and only with additive, nullable-or-defaulted
+ * columns — that keeps a live database with real data safe to redeploy onto.
+ */
+export const MIGRATIONS: string[] = [
+  `ALTER TABLE busy_blocks ADD COLUMN start_time TEXT`,
+  `ALTER TABLE busy_blocks ADD COLUMN end_time TEXT`,
+  `ALTER TABLE busy_blocks ADD COLUMN weekdays TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE threads ADD COLUMN candidate_dates TEXT NOT NULL DEFAULT ''`,
+];
+
+/** True when a failed migration just means the column is already there. */
+export function isAlreadyApplied(error: unknown): boolean {
+  return /duplicate column name/i.test(error instanceof Error ? error.message : String(error));
+}

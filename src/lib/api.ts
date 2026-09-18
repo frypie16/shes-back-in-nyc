@@ -1,5 +1,6 @@
 import type {
   AvailabilityBody,
+  BusyBlock,
   CreateTripBody,
   CreateTripResult,
   GuestPayload,
@@ -7,6 +8,7 @@ import type {
   IdentifyBody,
   IdentifyResult,
   TripSummary,
+  UpdateTripBody,
 } from '../../shared/types';
 
 export class ApiFailure extends Error {
@@ -73,8 +75,30 @@ export const api = {
 
   getHost: (hostToken: string) => call<HostPayload>('GET', `/api/host/${hostToken}`),
 
+  updateTrip: (hostToken: string, body: UpdateTripBody) =>
+    call<HostPayload>('PUT', `/api/host/${hostToken}/trip`, body),
+
   hostLock: (hostToken: string, threadId: string) =>
     call<HostPayload>('POST', `/api/host/${hostToken}/lock`, { threadId }),
+
+  /** Settle which day a vague plan lands on, then ask the guest for a time. */
+  pickDay: (hostToken: string, threadId: string, date: string) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/pick-day`, { threadId, date }),
+
+  hostReleasePlan: (hostToken: string, threadId: string) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/release`, { threadId }),
+
+  addBusyBlock: (hostToken: string, block: BusyBlock) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/busy-blocks`, block),
+
+  deleteBusyBlock: (hostToken: string, blockId: string) =>
+    call<HostPayload>('DELETE', `/api/host/${hostToken}/busy-blocks/${blockId}`),
+
+  deleteGuest: (hostToken: string, guestId: string) =>
+    call<HostPayload>('DELETE', `/api/host/${hostToken}/guests/${guestId}`),
+
+  resetGuests: (hostToken: string, confirm: string) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/reset-guests`, { confirm }),
 
   award: (hostToken: string, slotKey: string, guestId: string) =>
     call<HostPayload>('POST', `/api/host/${hostToken}/award`, { slotKey, guestId }),

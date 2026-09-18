@@ -1,5 +1,5 @@
 import type { CreateTripResult, IdentifyResult, ThreadState } from '../shared/types';
-import { SCHEMA } from './schema';
+import { MIGRATIONS, SCHEMA, isAlreadyApplied } from './schema';
 import {
   type AwardRow,
   type BidRow,
@@ -117,13 +117,7 @@ async function createTrip({ env, request }: Ctx): Promise<Response> {
   if (endDate > addDays(startDate, 90)) throw badRequest('trips are capped at 90 days');
 
   const rawBlocks = Array.isArray(body.busyBlocks) ? body.busyBlocks.slice(0, 20) : [];
-  const blocks = rawBlocks.map((raw) => {
-    const b = (raw ?? {}) as Record<string, unknown>;
-    const blockStart = dateField(b.startDate, 'busy block start');
-    const blockEnd = dateField(b.endDate, 'busy block end');
-    if (blockEnd < blockStart) throw badRequest('a busy block ends before it starts');
-    return { label: str(b.label, 'busy block name', 40), startDate: blockStart, endDate: blockEnd };
-  });
+  const blocks = rawBlocks.map((raw) => busyBlockFrom((raw ?? {}) as Record<string, unknown>));
 
   const trip: CreateTripResult = { hostToken: newToken(), inviteToken: newToken() };
   const tripId = newId('trip');
@@ -146,8 +140,18 @@ async function createTrip({ env, request }: Ctx): Promise<Response> {
     ),
     ...blocks.map((b) =>
       env.DB.prepare(
-        'INSERT INTO busy_blocks (id, trip_id, label, start_date, end_date) VALUES (?, ?, ?, ?, ?)',
-      ).bind(newId('bb'), tripId, b.label, b.startDate, b.endDate),
+        `INSERT INTO busy_blocks (id, trip_id, label, start_date, end_date, start_time, end_time, weekdays)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        newId('bb'),
+        tripId,
+        b.label,
+        b.startDate,
+        b.endDate,
+        b.startTime,
+        b.endTime,
+        b.weekdays,
+      ),
     ),
   ]);
 
@@ -225,16 +229,28 @@ async function putAvailability({ env, request, params }: Ctx): Promise<Response>
   const fidelity = fidelityField(body.fidelity);
   const planNote = optStr(body.planNote, 'the plan', 140);
   const plusOne = optStr(body.plusOne, 'their name', 60);
+  const inTrip = (date: string) => date >= trip.start_date && date <= trip.end_date;
 
   let slotDate: string | null = null;
   let slotTime: string | null = null;
-  if (fidelity >= 1) {
-    slotDate = dateField(body.slotDate, 'the day');
-    if (slotDate < trip.start_date || slotDate > trip.end_date) {
-      throw badRequest('that day is outside the trip');
+  let candidateDates: string[] = [];
+
+  if (fidelity === 1) {
+    // "A day or two" means as many days as they like — every one that works.
+    const raw = Array.isArray(body.candidateDates) ? body.candidateDates : [];
+    if (raw.length === 0) throw badRequest('pick at least one day that works');
+    if (raw.length > 30) throw badRequest('that is a lot of days — pick your best few');
+    candidateDates = [
+      ...new Set(raw.map((d, i) => dateField(d, `day ${i + 1}`))),
+    ].sort();
+    for (const date of candidateDates) {
+      if (!inTrip(date)) throw badRequest(`${date} is outside the trip`);
     }
   }
+
   if (fidelity === 2) {
+    slotDate = dateField(body.slotDate, 'the day');
+    if (!inTrip(slotDate)) throw badRequest('that day is outside the trip');
     if (!isTime(body.slotTime)) throw badRequest('pick a time like 19:00');
     slotTime = body.slotTime;
   }
@@ -270,12 +286,24 @@ async function putAvailability({ env, request, params }: Ctx): Promise<Response>
   const now = nowIso();
   await env.DB.prepare(
     `UPDATE threads
-        SET fidelity = ?, slot_date = ?, slot_time = ?, plan_note = ?, plus_one = ?,
-            state = ?, soft_held_at = ?, guest_locked_at = NULL, host_locked_at = NULL,
+        SET fidelity = ?, slot_date = ?, slot_time = ?, candidate_dates = ?,
+            plan_note = ?, plus_one = ?, state = ?, soft_held_at = ?,
+            guest_locked_at = NULL, host_locked_at = NULL,
             nudged_at = NULL, released_reason = NULL, ${touch}
       WHERE id = ?`,
   )
-    .bind(fidelity, slotDate, slotTime, planNote, plusOne, state, softHeldAt, now, thread.id)
+    .bind(
+      fidelity,
+      slotDate,
+      slotTime,
+      candidateDates.join(','),
+      planNote,
+      plusOne,
+      state,
+      softHeldAt,
+      now,
+      thread.id,
+    )
     .run();
 
   return getGuest({ env, request, url: new URL(request.url), params });
@@ -283,6 +311,10 @@ async function putAvailability({ env, request, params }: Ctx): Promise<Response>
 
 async function guestConfirm({ env, request, params }: Ctx): Promise<Response> {
   const { thread } = await requireGuest(env, params[0]);
+  // The gate that stops a day-level plan being confirmed with no time on it.
+  if (thread.state === 'needs_time' || !thread.slot_time) {
+    throw badRequest('add a time first, then you can lock it in');
+  }
   if (thread.state !== 'soft_held' && thread.state !== 'confirmed') {
     throw badRequest('this slot is not being held for you yet');
   }
@@ -304,8 +336,8 @@ async function guestRelease({ env, request, params }: Ctx): Promise<Response> {
   await env.DB.prepare(
     `UPDATE threads
         SET state = 'floated', fidelity = 0, slot_date = NULL, slot_time = NULL,
-            soft_held_at = NULL, guest_locked_at = NULL, host_locked_at = NULL,
-            nudged_at = NULL, released_reason = NULL, ${touch}
+            candidate_dates = '', soft_held_at = NULL, guest_locked_at = NULL,
+            host_locked_at = NULL, nudged_at = NULL, released_reason = NULL, ${touch}
       WHERE id = ?`,
   )
     .bind(now, thread.id)
@@ -354,9 +386,13 @@ async function hostLock({ env, request, params, url }: Ctx): Promise<Response> {
     .bind(threadId, trip.id)
     .first<ThreadRow>();
   if (!thread) throw notFound('no such plan');
-  // There has to be a day to hold before anyone can lock it in.
-  if (!thread.slot_date) throw badRequest('that guest has no day picked yet');
   if (thread.state === 'released') throw badRequest('that plan was released');
+  // Both a day and a time have to exist before anyone can lock it in. A plan
+  // missing its time goes through pick-day → the guest adds a time instead.
+  if (!thread.slot_date) throw badRequest('pick which day works first');
+  if (!thread.slot_time) {
+    throw badRequest('this plan has no time yet — ask them to add one first');
+  }
 
   const now = nowIso();
   const confirmed = !!thread.guest_locked_at;
@@ -367,6 +403,57 @@ async function hostLock({ env, request, params, url }: Ctx): Promise<Response> {
     .bind(now, confirmed ? 'confirmed' : 'soft_held', now, now, thread.id)
     .run();
 
+  return getHost({ env, request, url, params });
+}
+
+/**
+ * The host settles which day a vague plan lands on, which hands the plan back
+ * to the guest for a time. This is the missing step that let a "day or two"
+ * plan get confirmed with no time attached.
+ */
+async function pickDay({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const body = await readJson(request);
+  const threadId = str(body.threadId, 'threadId', 60);
+  const date = dateField(body.date, 'the day');
+  if (date < trip.start_date || date > trip.end_date) {
+    throw badRequest('that day is outside the trip');
+  }
+
+  const thread = await env.DB.prepare('SELECT * FROM threads WHERE id = ? AND trip_id = ?')
+    .bind(threadId, trip.id)
+    .first<ThreadRow>();
+  if (!thread) throw notFound('no such plan');
+
+  const now = nowIso();
+  await env.DB.prepare(
+    `UPDATE threads
+        SET slot_date = ?, slot_time = NULL, state = 'needs_time', fidelity = 1,
+            soft_held_at = NULL, guest_locked_at = NULL, host_locked_at = NULL,
+            nudged_at = NULL, released_reason = NULL, ${touch}
+      WHERE id = ?`,
+  )
+    .bind(date, now, thread.id)
+    .run();
+
+  return getHost({ env, request, url, params });
+}
+
+/** Turn a plan down, or undo a hold, without deleting the thread. */
+async function hostRelease({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const body = await readJson(request);
+  const threadId = str(body.threadId, 'threadId', 60);
+  const now = nowIso();
+  await env.DB.prepare(
+    `UPDATE threads
+        SET state = 'floated', fidelity = 0, slot_date = NULL, slot_time = NULL,
+            candidate_dates = '', soft_held_at = NULL, guest_locked_at = NULL,
+            host_locked_at = NULL, nudged_at = NULL, released_reason = NULL, ${touch}
+      WHERE id = ? AND trip_id = ?`,
+  )
+    .bind(now, threadId, trip.id)
+    .run();
   return getHost({ env, request, url, params });
 }
 
@@ -449,6 +536,144 @@ async function unmergeThread({ env, request, params, url }: Ctx): Promise<Respon
   return getHost({ env, request, url, params });
 }
 
+// --- trip settings ---------------------------------------------------------
+
+async function updateTrip({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const body = await readJson(request);
+  const title = str(body.title, 'trip name', 80);
+  const hostName = str(body.hostName, 'your name', 60);
+  const headline = str(body.headline, 'headline', 60);
+  const startDate = dateField(body.startDate, 'start date');
+  const endDate = dateField(body.endDate, 'end date');
+  if (endDate < startDate) throw badRequest('the end date is before the start date');
+  if (endDate > addDays(startDate, 90)) throw badRequest('trips are capped at 90 days');
+
+  await env.DB.prepare(
+    `UPDATE trips SET title = ?, host_name = ?, headline = ?, start_date = ?, end_date = ?
+      WHERE id = ?`,
+  )
+    .bind(title, hostName, headline, startDate, endDate, trip.id)
+    .run();
+
+  return getHost({ env, request, url, params });
+}
+
+/** Read and validate one busy block from a request body. */
+function busyBlockFrom(body: Record<string, unknown>) {
+  const label = str(body.label, 'what is it', 40);
+  const startDate = dateField(body.startDate, 'block start');
+  const endDate = dateField(body.endDate, 'block end');
+  if (endDate < startDate) throw badRequest('that block ends before it starts');
+
+  // Times are optional, but come as a pair: either it is all day or it is not.
+  const hasStart = body.startTime != null && body.startTime !== '';
+  const hasEnd = body.endTime != null && body.endTime !== '';
+  if (hasStart !== hasEnd) throw badRequest('a block needs both a start and an end time');
+  let startTime: string | null = null;
+  let endTime: string | null = null;
+  if (hasStart && hasEnd) {
+    if (!isTime(body.startTime) || !isTime(body.endTime)) {
+      throw badRequest('times look like 09:30');
+    }
+    startTime = body.startTime;
+    endTime = body.endTime;
+    if (endTime <= startTime) throw badRequest('the block ends before it starts');
+  }
+
+  const rawDays = Array.isArray(body.weekdays) ? body.weekdays : [];
+  const weekdays = [...new Set(rawDays.map(Number))].filter(
+    (d) => Number.isInteger(d) && d >= 0 && d <= 6,
+  );
+
+  return { label, startDate, endDate, startTime, endTime, weekdays: weekdays.sort().join('') };
+}
+
+async function addBusyBlock({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const existing = await env.DB.prepare(
+    'SELECT COUNT(*) AS n FROM busy_blocks WHERE trip_id = ?',
+  )
+    .bind(trip.id)
+    .first<{ n: number }>();
+  if ((existing?.n ?? 0) >= 40) throw badRequest('that is enough blocks for one trip');
+
+  const block = busyBlockFrom(await readJson(request));
+  await env.DB.prepare(
+    `INSERT INTO busy_blocks (id, trip_id, label, start_date, end_date, start_time, end_time, weekdays)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(
+      newId('bb'),
+      trip.id,
+      block.label,
+      block.startDate,
+      block.endDate,
+      block.startTime,
+      block.endTime,
+      block.weekdays,
+    )
+    .run();
+
+  return getHost({ env, request, url, params });
+}
+
+async function deleteBusyBlock({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  await env.DB.prepare('DELETE FROM busy_blocks WHERE id = ? AND trip_id = ?')
+    .bind(params[1], trip.id)
+    .run();
+  return getHost({ env, request, url, params });
+}
+
+// --- removing people -------------------------------------------------------
+
+/**
+ * Remove one guest and everything attached to them. Destructive and not
+ * undoable, so the UI asks twice before calling it.
+ */
+async function deleteGuest({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const guestId = params[1];
+  const guest = await env.DB.prepare('SELECT * FROM guests WHERE id = ? AND trip_id = ?')
+    .bind(guestId, trip.id)
+    .first<GuestRow>();
+  if (!guest) throw notFound('no such guest');
+
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM bids WHERE trip_id = ? AND guest_id = ?').bind(trip.id, guestId),
+    env.DB.prepare('DELETE FROM slot_awards WHERE trip_id = ? AND winner_id = ?').bind(
+      trip.id,
+      guestId,
+    ),
+    env.DB.prepare('DELETE FROM threads WHERE trip_id = ? AND guest_id = ?').bind(trip.id, guestId),
+    env.DB.prepare('DELETE FROM guests WHERE id = ? AND trip_id = ?').bind(guestId, trip.id),
+  ]);
+
+  return getHost({ env, request, url, params });
+}
+
+/**
+ * Clear every guest from the trip, keeping the trip and its busy blocks. This
+ * is the "I have finished testing" button; the UI requires typed confirmation.
+ */
+async function resetGuests({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const body = await readJson(request);
+  if (body.confirm !== 'remove everyone') {
+    throw badRequest('that needs confirming');
+  }
+
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM bids WHERE trip_id = ?').bind(trip.id),
+    env.DB.prepare('DELETE FROM slot_awards WHERE trip_id = ?').bind(trip.id),
+    env.DB.prepare('DELETE FROM threads WHERE trip_id = ?').bind(trip.id),
+    env.DB.prepare('DELETE FROM guests WHERE trip_id = ?').bind(trip.id),
+  ]);
+
+  return getHost({ env, request, url, params });
+}
+
 // ---------------------------------------------------------------------------
 // Routing
 // ---------------------------------------------------------------------------
@@ -469,10 +694,33 @@ const routes: { method: string; pattern: RegExp; handler: (ctx: Ctx) => Promise<
   { method: 'POST', pattern: new RegExp(`^/api/guest/${TOKEN}/release$`), handler: guestRelease },
   { method: 'POST', pattern: new RegExp(`^/api/guest/${TOKEN}/bid$`), handler: placeBid },
   { method: 'GET', pattern: new RegExp(`^/api/host/${TOKEN}$`), handler: getHost },
+  { method: 'PUT', pattern: new RegExp(`^/api/host/${TOKEN}/trip$`), handler: updateTrip },
   { method: 'POST', pattern: new RegExp(`^/api/host/${TOKEN}/lock$`), handler: hostLock },
+  { method: 'POST', pattern: new RegExp(`^/api/host/${TOKEN}/pick-day$`), handler: pickDay },
+  { method: 'POST', pattern: new RegExp(`^/api/host/${TOKEN}/release$`), handler: hostRelease },
   { method: 'POST', pattern: new RegExp(`^/api/host/${TOKEN}/award$`), handler: awardSlot },
   { method: 'POST', pattern: new RegExp(`^/api/host/${TOKEN}/merge$`), handler: mergeThreads },
   { method: 'POST', pattern: new RegExp(`^/api/host/${TOKEN}/unmerge$`), handler: unmergeThread },
+  {
+    method: 'POST',
+    pattern: new RegExp(`^/api/host/${TOKEN}/busy-blocks$`),
+    handler: addBusyBlock,
+  },
+  {
+    method: 'DELETE',
+    pattern: new RegExp(`^/api/host/${TOKEN}/busy-blocks/([a-z0-9_]{4,40})$`),
+    handler: deleteBusyBlock,
+  },
+  {
+    method: 'DELETE',
+    pattern: new RegExp(`^/api/host/${TOKEN}/guests/([a-z0-9_]{4,40})$`),
+    handler: deleteGuest,
+  },
+  {
+    method: 'POST',
+    pattern: new RegExp(`^/api/host/${TOKEN}/reset-guests$`),
+    handler: resetGuests,
+  },
 ];
 
 /**
@@ -486,6 +734,14 @@ function ensureSchema(env: Env): Promise<void> {
   if (!schemaReady) {
     schemaReady = (async () => {
       for (const statement of SCHEMA) await env.DB.prepare(statement).run();
+      // Columns added after the first deploy, for databases that already exist.
+      for (const statement of MIGRATIONS) {
+        try {
+          await env.DB.prepare(statement).run();
+        } catch (err) {
+          if (!isAlreadyApplied(err)) throw err;
+        }
+      }
     })().catch((err: unknown) => {
       // Do not cache a failure, or this isolate can never recover.
       schemaReady = null;

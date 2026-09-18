@@ -27,7 +27,10 @@ CREATE TABLE IF NOT EXISTS busy_blocks (
     trip_id    TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
     label      TEXT NOT NULL,
     start_date TEXT NOT NULL,
-    end_date   TEXT NOT NULL
+    end_date   TEXT NOT NULL,
+    start_time TEXT,
+    end_time   TEXT,
+    weekdays   TEXT NOT NULL DEFAULT ''   -- "" = every day, else digits 0-6
   );
 
 CREATE INDEX IF NOT EXISTS idx_busy_trip ON busy_blocks(trip_id);
@@ -54,6 +57,8 @@ CREATE TABLE IF NOT EXISTS threads (
     fidelity        INTEGER NOT NULL DEFAULT 0,
     slot_date       TEXT,
     slot_time       TEXT,
+    -- Comma-separated yyyy-mm-dd, the days offered at "a day or two".
+    candidate_dates TEXT NOT NULL DEFAULT '',
     plan_note       TEXT,
     plus_one        TEXT,
     state           TEXT NOT NULL DEFAULT 'floated',
@@ -89,3 +94,11 @@ CREATE TABLE IF NOT EXISTS slot_awards (
     awarded_at  TEXT NOT NULL,
     PRIMARY KEY (trip_id, slot_key)
   );
+
+ALTER TABLE busy_blocks ADD COLUMN start_time TEXT;
+
+ALTER TABLE busy_blocks ADD COLUMN end_time TEXT;
+
+ALTER TABLE busy_blocks ADD COLUMN weekdays TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE threads ADD COLUMN candidate_dates TEXT NOT NULL DEFAULT '';

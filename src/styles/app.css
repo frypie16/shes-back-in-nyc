@@ -238,6 +238,84 @@ label.tag {
   min-width: 120px;
 }
 
+/* Legend for the three busy levels. */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font: 700 11px var(--font);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-faint);
+  margin-bottom: 12px;
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend i {
+  width: 18px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--rule);
+  display: inline-block;
+}
+.legend i.some {
+  background: repeating-linear-gradient(-45deg, var(--line-grey) 0 3px, var(--rule) 3px 6px);
+}
+.legend i.busy {
+  background: var(--line-grey);
+}
+
+/* Chosen days on the availability screen, each removable. */
+.chosen-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+/* Read-only detail rows on the host's plan screen. */
+.detail {
+  border: 2px solid var(--rule);
+  border-radius: 12px;
+  background: #fff;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+.detail dt {
+  font: 700 10px var(--font);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-faint);
+  margin: 0 0 3px;
+}
+.detail dd {
+  font: 500 14px/1.4 var(--font);
+  color: var(--ink);
+  margin: 0 0 12px;
+}
+.detail dd:last-child {
+  margin-bottom: 0;
+}
+
+/* Anything destructive is walled off and never the first thing you can hit. */
+.danger {
+  border: 2px dashed var(--line-red);
+  border-radius: 12px;
+  padding: 14px;
+  margin-top: 16px;
+}
+.danger .tag {
+  color: var(--line-red);
+}
+.btn.danger-btn {
+  background: var(--line-red);
+  border-color: var(--line-red);
+  box-shadow: 0 4px 0 rgba(120, 10, 6, 0.9);
+}
+
 .bid-list {
   display: flex;
   flex-direction: column;
