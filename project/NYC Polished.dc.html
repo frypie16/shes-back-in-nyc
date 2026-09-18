@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+
+<helmet data-dc-atomics="">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#e4ddd0;font-family:'Archivo',Arial,sans-serif;background-image:radial-gradient(rgba(0,0,0,.035) 1px,transparent 1px);background-size:3px 3px}
+a{color:#0039A6}
+a:hover{color:#00287a}
+.wrap{max-width:1360px;margin:0 auto;padding:48px 32px 90px}
+.masthead{display:flex;align-items:center;gap:16px;margin-bottom:8px}
+.roundel{width:46px;height:46px;border-radius:50%;background:#EE352E;color:#fff;display:flex;align-items:center;justify-content:center;font:800 22px 'Archivo';flex:none}
+.title{font:800 30px/1.1 'Archivo';color:#141414;letter-spacing:-.01em;margin:0}
+.title span{color:#0039A6}
+.subhead{font:500 15px 'Archivo';color:#6b6459;margin:8px 0 40px 62px}
+.grid{display:flex;flex-wrap:wrap;gap:44px;align-items:flex-start}
+.card{width:320px;flex:none;background:#fffdf9;border-radius:22px;box-shadow:0 2px 0 rgba(0,0,0,.06),0 18px 34px -14px rgba(20,15,5,.28);transform:rotate(var(--rot,0deg));position:relative;overflow:hidden}
+.card::before{content:"";position:absolute;inset:0;border-radius:22px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06);pointer-events:none}
+.tag{font:700 11px 'Archivo';text-transform:uppercase;letter-spacing:.08em;color:#8a8378;margin-bottom:14px}
+.scr-label{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.scr-num{width:22px;height:22px;border-radius:50%;color:#fff;font:800 12px 'Archivo';display:flex;align-items:center;justify-content:center;flex:none}
+.scr-name{font:700 15px 'Archivo';color:#141414}
+.phone{padding:22px 20px 26px}
+.statusbar{display:flex;justify-content:space-between;font:600 12px 'Archivo';color:#b3ab9d;margin-bottom:16px}
+.h1{font:800 24px/1.15 'Archivo';color:#141414;margin:0 0 6px;letter-spacing:-.01em}
+.sub{font:500 14px/1.4 'Archivo';color:#79736a;margin:0 0 18px}
+.field{border:2px solid #141414;border-radius:12px;padding:13px 14px;font:500 15px 'Archivo';color:#141414;margin-bottom:10px;background:#fff}
+.field.ph{color:#a29c90}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:20px;padding:8px 15px;font:600 13px 'Archivo';margin:0 8px 8px 0;border:2px solid #141414;background:#fff;color:#141414;cursor:pointer;transition:transform .18s cubic-bezier(.2,.8,.3,1.3)}
+.pill.on{background:#141414;color:#fff}
+.pill.line-red.on{background:#EE352E;border-color:#EE352E;color:#fff}
+.pill.line-orange.on{background:#FF6319;border-color:#FF6319;color:#fff}
+.pill.line-yellow.on{background:#FCCC0A;border-color:#FCCC0A;color:#141414}
+.pill.line-green.on{background:#00933C;border-color:#00933C;color:#fff}
+.pill.line-grey.on{background:#A7A9AC;border-color:#A7A9AC;color:#141414}
+.btn{border-radius:14px;border:2px solid #141414;background:#141414;color:#fff;text-align:center;font:800 15px 'Archivo';padding:14px;margin-top:6px;transition:transform .16s cubic-bezier(.3,.9,.4,1.2),box-shadow .16s;box-shadow:0 4px 0 #000}
+.btn:active,.btn.pressed{transform:translateY(4px);box-shadow:0 0 0 #000}
+.btn.ghost{background:#fff;color:#141414;box-shadow:0 4px 0 rgba(0,0,0,.15)}
+.divider{height:2px;background:repeating-linear-gradient(90deg,#141414 0 8px,transparent 8px 14px);margin:16px 0}
+.slat{border:2px solid #141414;border-radius:12px;padding:12px 14px;margin-bottom:10px;background:#fff;display:flex;align-items:center;justify-content:space-between}
+.dot{width:11px;height:11px;border-radius:50%;flex:none}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;font:700 12px 'Archivo';text-align:center;margin-bottom:12px}
+.cal .d{height:26px;display:flex;align-items:center;justify-content:center;border-radius:7px;color:#141414}
+.tabs2{display:flex;border:2px solid #141414;border-radius:12px;overflow:hidden;margin-bottom:16px;background:#fff;position:relative}
+.tab2{flex:1;text-align:center;padding:10px 4px;font:700 13px 'Archivo';cursor:pointer;position:relative;z-index:1;transition:color .25s}
+.tab2.on{color:#fff}
+.tab-slider{position:absolute;top:0;bottom:0;background:#141414;border-radius:10px;transition:left .3s cubic-bezier(.25,.9,.3,1.2),width .3s}
+.timeline{display:flex;flex-direction:column;gap:0;margin:10px 0 6px}
+.tl-step{display:flex;align-items:center;gap:12px;padding:9px 0;position:relative}
+.tl-line{position:absolute;left:10px;top:34px;bottom:-9px;width:2px;background:#e3ddd0}
+.tl-dot{width:22px;height:22px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font:800 11px 'Archivo';color:#fff;z-index:1}
+.tl-label{font:600 14px 'Archivo';color:#a29c90}
+.tl-label.active{color:#141414;font-weight:800}
+.vs{display:flex;align-items:stretch;gap:10px;margin-bottom:8px}
+.vs-side{flex:1;border:2px solid #141414;border-radius:14px;padding:14px 10px;text-align:center;background:#fff}
+.vs-side.mine{background:#141414;color:#fff}
+.vs-mid{display:flex;align-items:center;font:800 13px 'Archivo';color:#c7c0b3}
+.check{width:22px;height:22px;border-radius:6px;border:2px solid #141414;flex:none;display:flex;align-items:center;justify-content:center;font:800 13px;background:#fff;cursor:pointer;transition:transform .15s}
+.check.on{background:#141414;color:#fff}
+.mergebar{position:sticky;bottom:0;margin-top:12px;background:#141414;color:#fff;border-radius:14px;padding:14px;display:flex;justify-content:space-between;align-items:center;font:700 13px 'Archivo';transform:translateY(0);transition:transform .3s cubic-bezier(.2,.9,.3,1.2)}
+.flow-title{width:100%;font:800 13px 'Archivo';text-transform:uppercase;letter-spacing:.12em;color:#8a8378;margin:18px 0 -14px}
+.flow-title:first-child{margin-top:0}
+.badge-host{background:#141414;color:#fff;font:800 10px 'Archivo';text-transform:uppercase;letter-spacing:.06em;padding:5px 10px;border-radius:20px}
+.badge-branch{background:#fff;border:2px dashed #EE352E;color:#EE352E;font:800 10px 'Archivo';text-transform:uppercase;letter-spacing:.04em;padding:4px 10px;border-radius:20px}
+.link-note{display:block;font:600 12px 'Archivo';color:#0039A6;margin:0 0 14px;text-decoration:underline dashed;text-underline-offset:3px}
+.hero-illus{position:relative;height:132px;border-radius:14px;background:#fbe9d7;margin-bottom:16px;overflow:hidden}
+.hi-sky{position:absolute;left:0;right:0;bottom:0;height:72px;background:#141414;clip-path:polygon(0 100%,0 40%,8% 40%,8% 10%,16% 10%,16% 55%,24% 55%,24% 20%,32% 20%,32% 60%,40% 60%,40% 5%,48% 5%,48% 45%,56% 45%,56% 65%,64% 65%,64% 25%,72% 25%,72% 50%,80% 50%,80% 15%,88% 15%,88% 55%,96% 55%,96% 35%,100% 35%,100% 100%)}
+.hi-sun{position:absolute;top:14px;right:22px;width:32px;height:32px;border-radius:50%;background:#FCCC0A;box-shadow:0 3px 0 rgba(0,0,0,.15)}
+.hi-cab{position:absolute;bottom:14px;left:26px;width:56px;height:22px;background:#FF6319;border:2px solid #141414;border-radius:6px 6px 3px 3px}
+.hi-cab::before,.hi-cab::after{content:"";position:absolute;bottom:-7px;width:11px;height:11px;border-radius:50%;background:#141414}
+.hi-cab::before{left:6px}
+.hi-cab::after{right:6px}
+.hi-route{position:absolute;left:-10%;right:-10%;top:52px;height:2px;background:repeating-linear-gradient(90deg,#0039A6 0 10px,transparent 10px 18px);transform:rotate(-3deg)}
+.busy-strip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:6px 0 4px}
+.busy-strip .b{height:16px;border-radius:4px;background:#e3ddd0}
+.busy-strip .b.busy{background:#A7A9AC}
+.hi-girl{position:absolute;bottom:18px;right:44px;width:40px;height:76px;z-index:2}
+.hi-girl .g-head{position:absolute;top:0;left:12px;width:16px;height:16px;border-radius:50%;background:#EE352E}
+.hi-girl .g-pony{position:absolute;top:2px;left:25px;width:12px;height:6px;background:#EE352E;border-radius:0 8px 8px 2px;transform:rotate(25deg)}
+.hi-girl .g-torso{position:absolute;top:14px;left:10px;width:17px;height:26px;background:#EE352E;border-radius:8px;transform:rotate(-10deg)}
+.hi-girl .g-arm{position:absolute;top:15px;left:23px;width:19px;height:7px;background:#EE352E;border-radius:4px;transform:rotate(-40deg)}
+.hi-girl .g-legf{position:absolute;top:36px;left:18px;width:8px;height:28px;background:#EE352E;border-radius:4px;transform:rotate(28deg)}
+.hi-girl .g-legb{position:absolute;top:36px;left:5px;width:8px;height:24px;background:#EE352E;border-radius:4px;transform:rotate(-42deg)}
+.hi-motion{position:absolute;bottom:16px;right:84px;display:flex;flex-direction:column;gap:5px}
+.hi-motion span{width:16px;height:2px;background:#141414;border-radius:2px;opacity:.4}
+.hi-motion span:nth-child(2){width:11px}
+.hi-stamp{position:absolute;top:10px;left:14px;background:#EE352E;color:#fff;font:800 11px 'Archivo';text-transform:uppercase;letter-spacing:.06em;padding:5px 10px;border-radius:4px;transform:rotate(-7deg);box-shadow:0 3px 0 rgba(0,0,0,.2);z-index:2}
+.busy-labels{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font:700 11px 'Archivo';color:#a29c90;text-align:center;margin-bottom:4px}
+.badge-aux{background:#fff;border:2px dashed #0039A6;color:#0039A6;font:800 10px 'Archivo';text-transform:uppercase;letter-spacing:.04em;padding:4px 10px;border-radius:20px}
+.ring{width:56px;height:56px;border-radius:50%;background:conic-gradient(#FF6319 0 75%,#e3ddd0 75% 100%);display:flex;align-items:center;justify-content:center;margin:4px auto 14px}
+.ring span{width:44px;height:44px;border-radius:50%;background:#fffdf9;display:flex;align-items:center;justify-content:center;font:800 12px 'Archivo';color:#141414}
+.sync-chip{display:inline-flex;align-items:center;gap:6px;background:#eafbe7;border:2px solid #00933C;color:#0a5c26;font:700 12px 'Archivo';padding:6px 12px;border-radius:20px;margin-bottom:12px}
+.mini-day{border:2px solid #141414;border-radius:12px;padding:14px;background:#fff;margin-bottom:10px}
+</style>
+</helmet>
+
+<div class="wrap">
+  <div class="masthead">
+    <div class="roundel">S</div>
+    <h1 class="title">she's back <span>in NYC</span> — polished screens</h1>
+  </div>
+  <p class="subhead">Paper-slider art direction · MTA-inspired line colors as status signal · guest flow numbered, host flow badged</p>
+
+  <div class="grid">
+
+    <div class="flow-title">guest flow</div>
+
+    <!-- 2a Guest landing -->
+    <div class="card" style="--rot:-0.6deg">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="scr-label" style="display: none"><div class="scr-num" style="background:#0039A6">1</div><div class="scr-name">Guest landing</div></div>
+        <div class="hero-illus">
+          <div class="hi-route"></div>
+          <div class="hi-sun"></div>
+          <div class="hi-stamp" style="display: none">11 days only</div>
+          <div class="hi-sky"></div>
+          <div class="hi-motion"><span></span><span></span></div>
+          <div class="hi-girl">
+            <div class="g-pony"></div>
+            <div class="g-head"></div>
+            <div class="g-arm"></div>
+            <div class="g-torso"></div>
+            <div class="g-legf"><div class="g-legb" style="left: -2px; top: 3px; position: absolute"></div></div>
+            
+          </div>
+          <div class="hi-cab"></div>
+        </div>
+        <div class="h1">SHE'S BACK.</div>
+        <div class="sub">Sept 17–27 · conquering the city again. say hi before she's booked solid</div>
+        <div class="tag">you are</div>
+        <div class="field ph">your name</div>
+        <div class="field ph">your email</div>
+        <div class="tag">we are</div>
+        <span class="pill on line-red">family</span><span class="pill">friend</span><span class="pill">work</span>
+        <div class="btn">let's go →</div>
+      </div>
+    </div>
+
+    <!-- Returning guest branch -->
+    <div class="card" style="--rot:0.3deg">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="scr-label"><span class="badge-aux">returning guest</span><div class="scr-name">Welcome back</div></div>
+        <div class="hero-illus" style="height:96px">
+          <div class="hi-sun" style="width:26px;height:26px"></div>
+          <div class="hi-sky" style="height:52px"></div>
+        </div>
+        <div class="h1">hey Jamie, welcome back</div>
+        <div class="sub">here's where things stand</div>
+        <div class="slat" style="border-color:#FF6319"><span>Thu 9/18 · 7pm</span><span class="tag" style="margin:0;color:#FF6319">soft-held</span></div>
+        <div class="btn">see my full plan →</div>
+        <div class="btn ghost">something changed — update my availability</div>
+      </div>
+    </div>
+
+    <!-- 3a Availability -->
+    <div class="card" style="--rot:-0.4deg">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="scr-label"><div class="scr-num" style="background:#0039A6">2</div><div class="scr-name">Availability</div></div>
+        <div class="h1">when's good?</div>
+        <div class="tabs2" id="fid-tabs">
+          <div class="tab-slider" style="{{ fidSliderStyle }}"></div>
+          <div class="tab2 {{ fidClass0 }}" data-i="0" onclick="{{ setFidelity }}">just a vibe</div>
+          <div class="tab2 {{ fidClass1 }}" data-i="1" onclick="{{ setFidelity }}">a day or two</div>
+          <div class="tab2 {{ fidClass2 }}" data-i="2" onclick="{{ setFidelity }}">exact time</div>
+        </div>
+        <div class="tag">SLOT</div>
+        <span class="pill on line-orange">Thu 9/18 · 7pm</span>
+        <div class="tag">the plan</div>
+        <div class="field ph">photo walk? museum? that ramen spot?</div>
+        <div class="tag">add a friend to the plan</div>
+        <div class="field ph">(optional) a name</div>
+        <div class="btn">send it →</div>
+      </div>
+    </div>
+
+    <!-- 4b VS battle: branch, only when contested -->
+    <div class="card" style="--rot:0.5deg">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="scr-label"><span class="badge-branch">bidding war</span><div class="scr-name">Contested slot</div></div>
+        <div class="h1" style="text-align:center">Thu 9/18 · 7pm</div>
+        <div class="sub" style="text-align:center">uh oh, you + jamie both called this slot. <br>outbid each other. funniest/best offer wins</div>
+        <span class="pill" style="background: #FCCC0A; border-color: #141414; display: none">⏱ round 2 · 6h left to bid</span>
+        <div class="vs" style="margin-top:10px">
+          <div class="vs-side mine"><div class="tag" style="color:#FCCC0A">you</div>🐑 bring a sheep</div>
+          <div class="vs-mid">VS</div>
+          <div class="vs-side"><div class="tag" style="color:#FCCC0A">JAMIE</div>📜 wrote a haiku</div>
+        </div>
+        <div class="field ph">your counter-bid…</div>
+        <div class="btn" style="background:#EE352E;border-color:#EE352E">throw down your bid →</div>
+        <div class="btn ghost">forfeit and choose another slot</div>
+      </div>
+    </div>
+
+    <!-- 5b Timeline -->
+    <div class="card" style="--rot:-0.7deg">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="scr-label"><div class="scr-num" style="background:#0039A6">3</div><div class="scr-name">Your plan</div></div>
+        <div class="h1">your plan with her</div>
+        <div class="sub">Thu 9/18 · dinner</div>
+        <div class="timeline">
+          <div class="tl-step"><div class="tl-line"></div><div class="tl-dot" style="background:#A7A9AC">✓</div><div class="tl-label">floated</div></div>
+          <div class="tl-step"><div class="tl-line"></div><div class="tl-dot" style="background:#FCCC0A;color:#141414">✓</div><div class="tl-label">candidate</div></div>
+          <div class="tl-step"><div class="tl-line"></div><div class="tl-dot" style="background:#FF6319">●</div><div class="tl-label active">soft-held — you are here</div></div>
+          <div class="tl-step"><div class="tl-dot" style="background:#e3ddd0">○</div><div class="tl-label">confirmed</div></div>
+        </div>
+        <div class="tag" style="margin-top:12px">CONFIRMS ONCE YOU BOTH LOCK IT IN, OR EXPIRES 24H BEFORE</div>
+        <div class="btn" id="confirm-btn" onclick="{{ pressConfirm }}">i'm in, confirm →</div>
+        <div class="btn ghost">actually, let me change it</div>
+        <div class="divider"></div>
+        <div class="tag">HOW PACKED IS HER TRIP? (DOESN'T AFFECT YOUR SLOT)</div>
+        <div class="busy-labels"><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span><span>22</span><span>23</span></div>
+        <div class="busy-strip">
+          <div class="b"></div><div class="b busy"></div><div class="b busy"></div><div class="b"></div><div class="b busy"></div><div class="b"></div><div class="b busy"></div>
+        </div>
+        <div class="busy-labels" style="margin-top:4px;color:#c7c0b3"><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span></div>
+      </div>
+    </div>
+
+    <!-- 72h check-in nudge branch -->
+    <div class="card" style="--rot:-0.3deg">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="scr-label"><span class="badge-aux">72h nudge</span><div class="scr-name">Check-in</div></div>
+        <div class="ring"><span style="text-align: center">24h left</span></div>
+        <div class="h1" style="text-align:center">still on for Thu 9/18?</div>
+        <div class="sub" style="text-align:center">it's been soft-held for a while — confirm before it auto-releases</div>
+        <div class="btn">yes, still in →</div>
+        <div class="btn ghost">actually, let it go</div>
+      </div>
+    </div>
+
+    <div class="flow-title">host flow</div>
+
+    <!-- 1a Trip creation -->
+    <div class="card" style="--rot:0.7deg">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="scr-label"><span class="badge-host">host</span><div class="scr-name">Trip creation</div></div>
+        <div class="h1">new trip</div>
+        <div class="sub">what are we calling this one?</div>
+        <div class="field">Climate Week hackathon</div>
+        <div class="tag">dates</div>
+        <div style="display:flex;gap:8px;margin-bottom:10px"><div class="field" style="flex:1;margin:0">Sept 17</div><div class="field" style="flex:1;margin:0">Sept 27</div></div>
+        <div class="tag">already busy</div>
+        <span class="pill on line-yellow">Hackathon · 9/19–20</span><span class="pill">+ add block</span>
+        <div class="btn">create trip &amp; get my link →</div>
+      </div>
+    </div>
+
+    <!-- 6a Host dashboard + calendar -->
+    <div class="card" style="--rot:0.4deg">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="scr-label"><span class="badge-host">host</span><div class="scr-name">Host dashboard</div></div>
+        <div class="sub" style="margin-bottom:8px">NYC — Climate Week · Sept 17–27</div>
+        <div class="cal">
+          <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
+          <span class="d">17</span><span class="d" style="background:#e3ddd0">18</span><span class="d" style="background:#FCCC0A">19</span><span class="d" style="background:#00933C;color:#fff">20</span><span class="d" style="background:#EE352E;color:#fff">21</span><span class="d" style="background:#FCCC0A">22</span><span class="d" style="background:#FF6319">23</span>
+        </div>
+        <div class="divider"></div>
+        <div class="tag">⚠ contested — bidding war</div>
+        <div class="slat" style="border-color:#EE352E"><span>Tar vs Jamie · Thu 9/18</span><span class="dot" style="background:#EE352E"></span></div>
+        <div class="tag">🔗 merge requested</div>
+        <div class="slat" style="border-color:#0039A6;flex-direction:column;align-items:stretch;gap:8px">
+          <div style="display:flex;justify-content:space-between"><span>Sam wants to join Priya's plan</span><span class="dot" style="background:#0039A6"></span></div>
+          <a class="link-note">merge into one thread →</a>
+        </div>
+        <div class="tag">soft-held</div>
+        <div class="slat" style="border-color:#FF6319"><span>Mom · Sat 9/20</span><span class="dot" style="background:#FF6319"></span></div>
+        <div class="tag">candidate</div>
+        <div class="slat" style="border-color:#FCCC0A"><span>Alex (work) · Fri 9/19?</span><span class="dot" style="background:#FCCC0A"></span></div>
+        <div class="tag">confirmed</div>
+        <div class="slat" style="border-color:#00933C"><span>Dad · Wed 9/17 ✓</span><span class="dot" style="background:#00933C"></span></div>
+      </div>
+    </div>
+
+    <!-- Award slot: host resolves bidding -->
+    <div class="card" style="--rot:0.6deg">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="scr-label"><span class="badge-host">host</span><div class="scr-name">Award slot</div></div>
+        <div class="h1">Thu 9/18 · 7pm</div>
+        <div class="sub">pick a winner (this ends the bidding for everyone else)</div>
+        <div class="slat" style="border-color:#141414"><span>Tar: 🐑 bring a sheep</span><span class="check">○</span></div>
+        <div class="slat" style="border-color:#141414;background:#fff3e0"><span>Jamie: 📜 haiku + laundry, 1 month</span><span class="check on">✓</span></div>
+        <div class="btn" style="background:#EE352E;border-color:#EE352E">lock it in for jamie →</div>
+        <div class="btn ghost">not yet — let it keep going</div>
+      </div>
+    </div>
+
+    <!-- Calendar sync -->
+    <div class="card" style="--rot:-0.4deg">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="scr-label"><span class="badge-host">host</span><div class="scr-name">Confirmed &amp; synced</div></div>
+        <div class="sync-chip">✓ synced to your calendar</div>
+        <div class="mini-day">
+          <div class="tag">wed, sept 17</div>
+          <div class="slat" style="border-color:#00933C;background:#eafbe7"><span>Dad · dinner, 7pm</span><span class="dot" style="background:#00933C"></span></div>
+        </div>
+        <div class="mini-day">
+          <div class="tag">thu, sept 18</div>
+          <div class="slat" style="border-color:#FF6319"><span>Mom · coffee, tentative</span><span class="dot" style="background:#FF6319"></span></div>
+        </div>
+        <div class="tag">soft-holds show as tentative · confirmed plans push automatically, one-way</div>
+      </div>
+    </div>
+
+    <!-- 7b Merge -->
+    <div class="card" style="--rot:-0.5deg">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="scr-label"><span class="badge-host">host</span><div class="scr-name">Party merge</div></div>
+        <a class="link-note">↩ opened from Host dashboard · Sam + Priya</a>
+        <div class="h1">all threads</div>
+        <sc-for list="{{ mergeThreads }}" as="th" hint-placeholder-count="4">
+          <div class="slat" style="{{ th.style }}" onclick="{{ th.toggle }}">
+            <div style="display:flex;align-items:center;gap:10px"><div class="check {{ th.checkClass }}">{{ th.mark }}</div><span>{{ th.label }}</span></div>
+            <div class="dot" style="{{ th.dotStyle }}"></div>
+          </div>
+        </sc-for>
+        <div class="mergebar" style="{{ mergeBarStyle }}">
+          <span>{{ mergeCount }} selected — Sam asked to join Priya's plan</span>
+        </div>
+        <div class="btn" style="margin-top:10px" onclick="{{ doMerge }}">merge selected into party thread →</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  state = {
+    fidelity: 2,
+    confirmed: false,
+    merged: [true, true, false, false]
+  };
+
+  setFidelity(e) {
+    const i = parseInt(e.currentTarget.dataset.i, 10);
+    this.setState({ fidelity: i });
+  }
+
+  pressConfirm(e) {
+    e.currentTarget.classList.add('pressed');
+    this.setState({ confirmed: true });
+  }
+
+  toggleThread(i) {
+    const merged = [...this.state.merged];
+    merged[i] = !merged[i];
+    this.setState({ merged });
+  }
+
+  doMerge() {}
+
+  renderVals() {
+    const positions = ['0%', '33.3%', '66.6%'];
+    const threadData = [
+      { name: 'Sam — floated, "that week"', color: '#0039A6' },
+      { name: 'Priya — floated, "that week"', color: '#0039A6' },
+      { name: 'Mom — soft-held, Sat 9/20', color: '#FF6319' },
+      { name: 'Alex (work) — candidate', color: '#FCCC0A' }
+    ];
+    const mergeThreads = threadData.map((t, i) => {
+      const on = this.state.merged[i];
+      return {
+        label: t.name,
+        checkClass: on ? 'on' : '',
+        mark: on ? '✓' : '',
+        dotStyle: `background:${t.color}`,
+        style: on ? 'border-color:#141414;background:#f4f1ea' : '',
+        toggle: () => this.toggleThread(i)
+      };
+    });
+    const mergeCount = this.state.merged.filter(Boolean).length;
+    return {
+      setFidelity: (e) => this.setFidelity(e),
+      fidSliderStyle: `left:${positions[this.state.fidelity]};width:33.3%`,
+      fidClass0: this.state.fidelity === 0 ? 'on' : '',
+      fidClass1: this.state.fidelity === 1 ? 'on' : '',
+      fidClass2: this.state.fidelity === 2 ? 'on' : '',
+      pressConfirm: (e) => this.pressConfirm(e),
+      mergeThreads,
+      mergeCount,
+      mergeBarStyle: mergeCount > 0 ? 'transform:translateY(0);opacity:1' : 'transform:translateY(12px);opacity:.4',
+      doMerge: () => this.doMerge()
+    };
+  }
+}
+
+</script>
+</body>
+</html>

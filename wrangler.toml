@@ -1,0 +1,29 @@
+name = "shes-back-in-nyc"
+main = "worker/index.ts"
+compatibility_date = "2026-09-01"
+
+# The built frontend is served as static assets by the same Worker that serves
+# the API, so the whole app is one free deploy on one origin.
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+# Unknown paths fall back to index.html so client-side routes like
+# /i/<token> and /t/<token> work on a hard refresh.
+not_found_handling = "single-page-application"
+# API requests must reach the Worker instead of hitting the SPA fallback.
+run_worker_first = ["/api/*"]
+
+# Run `npm run db:create` and paste the printed database_id here before deploying.
+[[d1_databases]]
+binding = "DB"
+database_name = "shes-back-in-nyc"
+database_id = "REPLACE_WITH_YOUR_DATABASE_ID"
+
+# Hourly: send the 72h check-in nudge and auto-release soft-holds that were
+# never locked in. This is the trip state machine's clock — a static site
+# cannot do this at all, which is why the app needs a Worker.
+[triggers]
+crons = ["17 * * * *"]
+
+[observability]
+enabled = true

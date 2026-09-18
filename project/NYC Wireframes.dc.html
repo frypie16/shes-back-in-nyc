@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+
+<helmet data-dc-atomics>
+<meta name="design_doc_mode" content="canvas">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#f5f1ea;font-family:'Patrick Hand',cursive}
+.dv-turn{padding:40px 44px 32px;border-bottom:2px dashed rgba(0,0,0,.15);scroll-margin-top:16px}
+.dv-thd{display:flex;align-items:baseline;gap:10px;margin:0 0 20px}
+.dv-tid{font:700 12px 'Kalam',cursive;padding:3px 8px;background:#1a1a1a;color:#fff;border-radius:4px;text-decoration:none}
+.dv-tname{font:400 20px 'Patrick Hand',cursive;color:#1a1a1a}
+.dv-opts{display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start}
+.dv-opt{flex:none;display:flex;flex-direction:column;gap:9px;scroll-margin-top:16px}
+.dv-oid{font:700 12px 'Kalam',cursive;padding:3px 8px;background:rgba(0,0,0,.08);color:#1a1a1a;border-radius:5px;text-decoration:none}
+.dv-olabel{display:flex;align-items:baseline;gap:8px;font:400 16px 'Patrick Hand',cursive;color:rgba(0,0,0,.6)}
+.dv-card{max-width:100%;background:#fffdf8;border:2.5px solid #1a1a1a;border-radius:10px;box-shadow:4px 4px 0 rgba(0,0,0,.12);overflow:hidden}
+.dv-opt:target .dv-oid{background:#e2572c;color:#fff}
+.dv-next{margin:22px 0 0;font:16px/1.5 'Patrick Hand',cursive;color:rgba(0,0,0,.55)}
+.ph{width:290px;padding:14px 14px 18px}
+.pbar{display:flex;justify-content:space-between;font:14px 'Kalam',cursive;color:#999;margin-bottom:10px}
+.h1{font:700 22px 'Kalam',cursive;color:#1a1a1a;margin:0 0 4px}
+.sub{font:16px 'Patrick Hand',cursive;color:#777;margin:0 0 12px}
+.blk{border:2px solid #1a1a1a;border-radius:8px;padding:10px 12px;margin-bottom:10px;background:#fff}
+.blk-dash{border-style:dashed}
+.img-ph{height:70px;border:2px solid #1a1a1a;border-radius:8px;background:repeating-linear-gradient(45deg,#eee,#eee 6px,#fff 6px,#fff 12px);margin-bottom:10px;display:flex;align-items:center;justify-content:center;font:14px 'Kalam',cursive;color:#999}
+.chip{display:inline-block;border:2px solid #1a1a1a;border-radius:20px;padding:5px 12px;font:15px 'Patrick Hand',cursive;margin:0 6px 6px 0;background:#fff}
+.chip.on{background:#f2a33d;border-color:#c97d1e}
+.chip.accent{background:#ffe3d6;border-color:#e2572c}
+.btn{border:2.5px solid #1a1a1a;border-radius:8px;padding:9px;text-align:center;font:700 16px 'Kalam',cursive;background:#f2a33d;margin-top:4px}
+.btn.dark{background:#1a1a1a;color:#fff}
+.btn.ghost{background:#fff}
+.row{display:flex;gap:8px}
+.row>.blk{flex:1}
+.tag{font:12px 'Kalam',cursive;color:#666;text-transform:uppercase;letter-spacing:.5px}
+.tab{flex:1;text-align:center;padding:6px;border:2px solid #1a1a1a;font:15px 'Patrick Hand',cursive;background:#fff}
+.tab.on{background:#e2572c;color:#fff}
+.tabs{display:flex;border-radius:8px;overflow:hidden;margin-bottom:10px}
+.bubble{border:2px solid #1a1a1a;border-radius:14px;padding:8px 12px;margin-bottom:8px;font:15px 'Patrick Hand',cursive;max-width:85%}
+.bubble.me{background:#f2a33d;margin-left:auto}
+.bubble.them{background:#fff}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px}
+.wavy{border-bottom:3px dotted #1a1a1a;padding-bottom:2px}
+.note{font:14px 'Kalam',cursive;color:#e2572c;margin-top:6px}
+</style>
+</helmet>
+
+<section class="dv-turn" id="t7">
+<div class="dv-thd"><a class="dv-tid" href="#t7">7</a><span class="dv-tname">Party-thread merge (host, mobile)</span></div>
+<div class="dv-opts">
+
+<div class="dv-opt" id="7a"><div class="dv-olabel"><a class="dv-oid" href="#7a">7a</a>Merge button inline on the thread</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="h1">Jamie · friend</div>
+<div class="tag">candidate</div>
+<div class="blk">Thu 9/18, 7pm · dinner?</div>
+<div class="blk accent" style="border-color:#e2572c">🔗 Jamie wants to loop in: <b>"Sam"</b></div>
+<div class="tag">merge with...</div>
+<div class="blk blk-dash">search threads: [ Sam ]</div>
+<div class="blk" style="display:flex;justify-content:space-between">Sam (friend) — Floated<span class="chip">select</span></div>
+<div class="btn">merge into party thread →</div>
+</div></div></div>
+
+<div class="dv-opt" id="7b"><div class="dv-olabel"><a class="dv-oid" href="#7b">7b</a>Multi-select from dashboard, merge bar</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="h1">All threads</div>
+<div class="blk" style="border-color:#e2572c;background:#ffe3d6">☑ Jamie — candidate, Thu 9/18</div>
+<div class="blk" style="border-color:#e2572c;background:#ffe3d6">☑ Sam — floated, "that week"</div>
+<div class="blk">☐ Mom — soft-held, Sat 9/20</div>
+<div class="blk">☐ Alex (work) — candidate</div>
+<div class="note">2 selected — Jamie asked to loop in Sam</div>
+<div class="btn">merge selected into party thread →</div>
+</div></div></div>
+
+<div class="dv-opt" id="7c"><div class="dv-olabel"><a class="dv-oid" href="#7c">7c</a>Confirm modal, sanity-check before merging</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="h1">merge these two?</div>
+<div class="blk">👤 Jamie · friend · Thu 9/18 candidate</div>
+<div class="sub" style="text-align:center">+</div>
+<div class="blk">👤 Sam · friend · floated, no date yet</div>
+<div class="note">once merged, Jamie &amp; Sam see each other's names and the same shared thread</div>
+<div class="row"><div class="btn ghost" style="flex:1">cancel</div><div class="btn dark" style="flex:1">confirm merge</div></div>
+</div></div></div>
+
+</div>
+<p class="dv-next">Try next: "show the merged party-thread view both guests see" · "what if the named person isn't a guest yet, like in <a class="dv-oid" href="#7a">7a</a>" · "add an undo/split option to <a class="dv-oid" href="#7c">7c</a>"</p>
+</section>
+
+<section class="dv-turn" id="t6">
+<div class="dv-thd"><a class="dv-tid" href="#t6">6</a><span class="dv-tname">Host dashboard, all threads (mobile)</span></div>
+<div class="dv-opts">
+
+<div class="dv-opt" id="6a"><div class="dv-olabel"><a class="dv-oid" href="#6a">6a</a>List grouped by state</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="h1">NYC — Climate Week</div>
+<div class="sub">Sept 14–22 · 6 threads</div>
+<div class="tag">⚠ contested</div>
+<div class="blk accent" style="border-color:#e2572c">Jamie + Sam · Thu 9/18</div>
+<div class="tag">soft-held</div>
+<div class="blk">Mom · Sat 9/20 <span class="tag">72h nudge soon</span></div>
+<div class="tag">candidate</div>
+<div class="blk">Alex (work) · Fri 9/19?</div>
+<div class="tag">floated</div>
+<div class="blk">Priya · "sometime that week"</div>
+<div class="tag">confirmed</div>
+<div class="blk" style="background:#eafbe7">Dad · Wed 9/17 ✓</div>
+</div></div></div>
+
+<div class="dv-opt" id="6b"><div class="dv-olabel"><a class="dv-oid" href="#6b">6b</a>Calendar-first, dots per day</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="h1">Sept 2026</div>
+<div class="blk" style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;font:13px 'Kalam',cursive;text-align:center">
+<span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span>
+<span class="dot" style="background:#999"></span><span class="dot" style="background:#ddd"></span><span class="dot" style="background:#f2a33d"></span><span class="dot" style="background:#3aa35c"></span><span class="dot" style="background:#e2572c"></span><span class="dot" style="background:#f2a33d"></span><span class="dot" style="background:#f2a33d"></span>
+</div>
+<div class="note">🔴 contested · 🟠 soft-held/candidate · 🟢 confirmed</div>
+<div class="tag">Thu 9/18 — tap for detail</div>
+<div class="blk accent" style="border-color:#e2572c">Jamie + Sam contesting this slot</div>
+</div></div></div>
+
+<div class="dv-opt" id="6c"><div class="dv-olabel"><a class="dv-oid" href="#6c">6c</a>Horizontal swimlanes by state (scroll →)</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="h1">threads</div>
+<div class="row" style="overflow-x:auto">
+<div class="blk" style="min-width:110px"><div class="tag">floated</div>Priya</div>
+<div class="blk" style="min-width:110px"><div class="tag">candidate</div>Alex</div>
+<div class="blk accent" style="min-width:110px;border-color:#e2572c"><div class="tag">contested</div>Jamie<br>Sam</div>
+<div class="blk" style="min-width:110px"><div class="tag">soft-held</div>Mom</div>
+<div class="blk" style="min-width:110px;background:#eafbe7"><div class="tag">confirmed</div>Dad</div>
+</div>
+<div class="note">← scroll to see every stage of the pipeline</div>
+</div></div></div>
+
+</div>
+<p class="dv-next">Try next: "make <a class="dv-oid" href="#6a">6a</a> the default and add a search bar" · "show what tapping a thread in <a class="dv-oid" href="#6b">6b</a> opens" · "combine <a class="dv-oid" href="#6c">6c</a>'s lanes with <a class="dv-oid" href="#6b">6b</a>'s calendar"</p>
+</section>
+
+<section class="dv-turn" id="t5">
+<div class="dv-thd"><a class="dv-tid" href="#t5">5</a><span class="dv-tname">Guest status view (mobile)</span></div>
+<div class="dv-opts">
+
+<div class="dv-opt" id="5a"><div class="dv-olabel"><a class="dv-oid" href="#5a">5a</a>Status card + tight-days strip below</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="h1">you + her, Thu 9/18</div>
+<div class="blk accent" style="border-color:#f2a33d;background:#fff3e0">🕒 soft-held — she's holding this for you</div>
+<div class="sub">confirms automatically once you both lock it in, or expires 24h before</div>
+<div class="tag">how packed is her trip?</div>
+<div class="blk" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font:12px 'Kalam',cursive;text-align:center">
+<span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span>
+<span class="dot" style="background:#ddd"></span><span class="dot" style="background:#999"></span><span class="dot" style="background:#999"></span><span class="dot" style="background:#ddd"></span><span class="dot" style="background:#999"></span><span class="dot" style="background:#ddd"></span><span class="dot" style="background:#999"></span>
+</div>
+<div class="note">just busy-blocks, no names — that's normal, doesn't affect your slot</div>
+</div></div></div>
+
+<div class="dv-opt" id="5b"><div class="dv-olabel"><a class="dv-oid" href="#5b">5b</a>Vertical state-tracker timeline</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="h1">your plan with her</div>
+<div class="blk" style="display:flex;flex-direction:column;gap:8px">
+<div>✓ floated</div><div>✓ candidate — Thu 9/18</div>
+<div style="color:#e2572c;font-weight:700">● soft-held ← you are here</div>
+<div style="color:#bbb">○ confirmed</div>
+</div>
+<div class="note">nudge coming 72h before if still unconfirmed</div>
+<div class="btn dark">I'm in, confirm →</div>
+</div></div></div>
+
+<div class="dv-opt" id="5c"><div class="dv-olabel"><a class="dv-oid" href="#5c">5c</a>Two tabs: my plan / how packed</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="tabs"><div class="tab on">my plan</div><div class="tab">how packed is she?</div></div>
+<div class="h1">Thu 9/18 · soft-held</div>
+<div class="sub">dinner, that ramen spot you mentioned</div>
+<div class="blk">holding this for you — check in closer to the date</div>
+<div class="btn ghost">still works for me</div>
+<div class="btn ghost">actually, let me change it</div>
+</div></div></div>
+
+</div>
+<p class="dv-next">Try next: "show <a class="dv-oid" href="#5a">5a</a> in the confirmed state" · "what does the 72h check-in nudge look like" · "show a floated-only guest's status view"</p>
+</section>
+
+<section class="dv-turn" id="t1">
+<div class="dv-thd"><a class="dv-tid" href="#t1">1</a><span class="dv-tname">Trip creation (host, mobile)</span></div>
+<div class="dv-opts">
+
+<div class="dv-opt" id="1a"><div class="dv-olabel"><a class="dv-oid" href="#1a">1a</a>Simple form</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="h1">New Trip</div>
+<div class="sub">what are you calling this one?</div>
+<div class="blk blk-dash">[ Climate Week hackathon ]</div>
+<div class="tag">Dates</div>
+<div class="row"><div class="blk blk-dash">Sept 14</div><div class="blk blk-dash">Sept 22</div></div>
+<div class="tag">Already busy (optional)</div>
+<div class="blk"><span class="chip">Hackathon · 9/16-9/18</span><span class="chip">+ add block</span></div>
+<div class="btn">Create trip &amp; get my link →</div>
+</div></div></div>
+
+<div class="dv-opt" id="1b"><div class="dv-olabel"><a class="dv-oid" href="#1b">1b</a>Calendar-first, tap days busy</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="h1">Sept 2026</div>
+<div class="sub">tap the days you're already locked up</div>
+<div class="blk" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font:13px 'Kalam',cursive;text-align:center">
+<span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
+<span>13</span><span>14</span><span style="background:#e2572c;color:#fff;border-radius:4px">15</span><span style="background:#e2572c;color:#fff;border-radius:4px">16</span><span style="background:#e2572c;color:#fff;border-radius:4px">17</span><span>18</span><span>19</span>
+<span>20</span><span>21</span><span>22</span><span>23</span><span>24</span><span>25</span><span>26</span>
+</div>
+<div class="note">3 days marked busy (hackathon)</div>
+<div class="blk blk-dash" style="margin-top:10px">trip name: [ NYC — Climate Week ]</div>
+<div class="btn">Done, make my link →</div>
+</div></div></div>
+
+<div class="dv-opt" id="1c"><div class="dv-olabel"><a class="dv-oid" href="#1c">1c</a>One-question-at-a-time wizard</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>step 2 of 4</span></div>
+<div class="img-ph">✎ sketchy skyline</div>
+<div class="h1 wavy">When are you back in town?</div>
+<div class="row"><div class="blk blk-dash">start</div><div class="blk blk-dash">end</div></div>
+<div class="sub">got a hackathon, work thing, or event pinned down already? we'll block it automatically next.</div>
+<div class="row"><div class="btn ghost" style="flex:1">← back</div><div class="btn" style="flex:1">next →</div></div>
+</div></div></div>
+
+</div>
+<p class="dv-next">Try next: "more like <a class="dv-oid" href="#1b">1b</a> but let me name each busy block" · "combine <a class="dv-oid" href="#1c">1c</a>'s wizard tone with <a class="dv-oid" href="#1a">1a</a>'s speed" · "show a version with the trip's countdown"</p>
+</section>
+
+<section class="dv-turn" id="t2">
+<div class="dv-thd"><a class="dv-tid" href="#t2">2</a><span class="dv-tname">Guest landing + identify (mobile)</span></div>
+<div class="dv-opts">
+
+<div class="dv-opt" id="2a"><div class="dv-olabel"><a class="dv-oid" href="#2a">2a</a>Warm hero, form below fold</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="img-ph" style="height:110px">✎ skyline + cab + coffee cup sketch</div>
+<div class="h1">she's back in NYC 🗽</div>
+<div class="sub">Sept 14–22 · tell me who's this &amp; let's find time</div>
+<div class="tag">You are...</div>
+<div class="blk blk-dash">[ your name ]</div>
+<div class="blk blk-dash">[ your email ]</div>
+<div class="tag">We are...</div>
+<span class="chip on">family</span><span class="chip">friend</span><span class="chip">work</span>
+<div class="btn">let's go →</div>
+</div></div></div>
+
+<div class="dv-opt" id="2b"><div class="dv-olabel"><a class="dv-oid" href="#2b">2b</a>Chat-bubble intro, inline fields</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="bubble them">hii 👋 I'm back in the city Sept 14–22</div>
+<div class="bubble them">who am I talking to?</div>
+<div class="blk blk-dash" style="margin-left:auto;max-width:70%">[ type your name ]</div>
+<div class="bubble them">and how do we know each other?</div>
+<span class="chip">family</span><span class="chip on">friend</span><span class="chip">work</span>
+<div class="bubble them">last thing — your email, so I remember you next time</div>
+<div class="blk blk-dash" style="margin-left:auto;max-width:70%">[ email ]</div>
+<div class="btn">send →</div>
+</div></div></div>
+
+<div class="dv-opt" id="2c"><div class="dv-olabel"><a class="dv-oid" href="#2c">2c</a>Relationship-first big tap cards</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="h1">she's back in NYC 🗽</div>
+<div class="sub">first — how do we know each other?</div>
+<div class="blk" style="text-align:center;padding:16px">👪<br>family</div>
+<div class="blk accent" style="text-align:center;padding:16px;border-color:#e2572c">🎉<br>friend</div>
+<div class="blk" style="text-align:center;padding:16px">💼<br>work</div>
+<div class="note">↑ pick one to continue to name + email</div>
+</div></div></div>
+
+</div>
+<p class="dv-next">Try next: "make <a class="dv-oid" href="#2c">2c</a> the returning-guest state too" · "add the sketch animation from the PRD to <a class="dv-oid" href="#2a">2a</a>'s hero" · "merge <a class="dv-oid" href="#2b">2b</a>'s tone into <a class="dv-oid" href="#2a">2a</a>'s layout"</p>
+</section>
+
+<section class="dv-turn" id="t3">
+<div class="dv-thd"><a class="dv-tid" href="#t3">3</a><span class="dv-tname">Guest availability input (mobile)</span></div>
+<div class="dv-opts">
+
+<div class="dv-opt" id="3a"><div class="dv-olabel"><a class="dv-oid" href="#3a">3a</a>Tabbed fidelity (fuzzy/candidate/firm)</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="h1">when's good for you?</div>
+<div class="tabs"><div class="tab">just a vibe</div><div class="tab on">a day or two</div><div class="tab">exact time</div></div>
+<div class="tag">candidate dates</div>
+<span class="chip on">Tue 9/16</span><span class="chip on">Thu 9/18</span><span class="chip">+ add</span>
+<div class="tag">what should we do?</div>
+<div class="blk blk-dash">[ dinner? that ramen spot? ]</div>
+<div class="tag">loop someone else in?</div>
+<div class="blk blk-dash">[ optional — a name ]</div>
+<div class="btn">send it →</div>
+</div></div></div>
+
+<div class="dv-opt" id="3b"><div class="dv-olabel"><a class="dv-oid" href="#3b">3b</a>Single spectrum slider, progressive reveal</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="h1">how locked in are you?</div>
+<div class="blk" style="padding:14px 10px">
+<div style="height:6px;background:#1a1a1a;border-radius:3px;position:relative;margin:10px 4px">
+<div style="position:absolute;left:38%;top:-9px;width:22px;height:22px;border-radius:50%;background:#f2a33d;border:2px solid #1a1a1a"></div>
+</div>
+<div style="display:flex;justify-content:space-between;font:13px 'Kalam',cursive;color:#777"><span>sometime that week</span><span>exact slot</span></div>
+</div>
+<div class="note">↑ slider at "a day or two" reveals:</div>
+<span class="chip on">Tue 9/16</span><span class="chip">Wed 9/17</span><span class="chip">+ add day</span>
+<div class="blk blk-dash" style="margin-top:8px">[ what's the plan? ]</div>
+<div class="btn">send it →</div>
+</div></div></div>
+
+<div class="dv-opt" id="3c"><div class="dv-olabel"><a class="dv-oid" href="#3c">3c</a>Guided chat, one question at a time</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="bubble them">so — do you already have a day in mind, or just know you're free "sometime"?</div>
+<span class="chip on">sometime that week</span><span class="chip">specific day(s)</span><span class="chip">exact time</span>
+<div class="bubble them">got it, floating for now ☁️ want to say what you're hoping to do?</div>
+<div class="blk blk-dash" style="margin-left:auto;max-width:78%">[ coffee, a walk, tbd ]</div>
+<div class="bubble them">anyone else I should loop in?</div>
+<div class="blk blk-dash" style="margin-left:auto;max-width:78%">[ optional name ]</div>
+<div class="btn">that's it, send →</div>
+</div></div></div>
+
+</div>
+<p class="dv-next">Try next: "show <a class="dv-oid" href="#3a">3a</a> after they've already floated, now narrowing to a day" · "add the anonymized tight-days strip to <a class="dv-oid" href="#3b">3b</a>" · "make <a class="dv-oid" href="#3c">3c</a> feel less like a chatbot"</p>
+</section>
+
+<section class="dv-turn" id="t4">
+<div class="dv-thd"><a class="dv-tid" href="#t4">4</a><span class="dv-tname">Contested-slot, friends-only counter-offer (mobile)</span></div>
+<div class="dv-opts">
+
+<div class="dv-opt" id="4a"><div class="dv-olabel"><a class="dv-oid" href="#4a">4a</a>Escalating counter-offer feed</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="h1">uh oh, Thu 9/18 is contested 👀</div>
+<div class="sub">you + Jamie both want this one</div>
+<div class="bubble them">Jamie: I'll bring a sheep 🐑</div>
+<div class="bubble me">you: I wrote a haiku about her</div>
+<div class="bubble them">Jamie: I'll do her laundry. all month.</div>
+<div class="blk blk-dash">[ your counter-offer... ]</div>
+<div class="btn">throw down →</div>
+<div class="btn dark">host: award this slot</div>
+</div></div></div>
+
+<div class="dv-opt" id="4b"><div class="dv-olabel"><a class="dv-oid" href="#4b">4b</a>Head-to-head "vs" battle card</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="h1" style="text-align:center">Thu 9/18 · 7pm</div>
+<div class="row" style="align-items:stretch">
+<div class="blk" style="text-align:center"><div class="tag">you</div>🐑 bring a sheep</div>
+<div class="blk" style="text-align:center;background:#ffe3d6"><div class="tag">jamie</div>📜 wrote a haiku</div>
+</div>
+<div class="sub" style="text-align:center">VS</div>
+<div class="blk blk-dash">[ raise the stakes... ]</div>
+<div class="btn">counter →</div>
+<div class="btn dark">host picks a winner ↓</div>
+</div></div></div>
+
+<div class="dv-opt" id="4c"><div class="dv-olabel"><a class="dv-oid" href="#4c">4c</a>Silly scoreboard / leaderboard</div>
+<div class="dv-card"><div class="ph">
+<div class="pbar"><span>9:41</span><span>●●●</span></div>
+<div class="h1">the Thu 9/18 games 🏆</div>
+<div class="blk" style="display:flex;justify-content:space-between"><span>🥇 Jamie — laundry, 1 month</span><span class="tag">new!</span></div>
+<div class="blk" style="display:flex;justify-content:space-between"><span>🥈 you — haiku</span></div>
+<div class="blk" style="display:flex;justify-content:space-between"><span>🥉 Jamie — bring a sheep</span></div>
+<div class="blk blk-dash">[ reclaim the lead... ]</div>
+<div class="btn">enter the ring →</div>
+<div class="note">host is watching this thread live</div>
+</div></div></div>
+
+</div>
+<p class="dv-next">Try next: "add a countdown to when the host has to decide" · "show the host-side view of <a class="dv-oid" href="#4a">4a</a>" · "what happens after the host awards it in <a class="dv-oid" href="#4c">4c</a>"</p>
+</section>
+
+</x-dc>
+</body>
+</html>

@@ -1,0 +1,127 @@
+import { EXPIRY_HOURS_BEFORE_SLOT, slotLabel } from '../../shared/dates';
+import { api } from '../lib/api';
+import { linkProps, navigate } from '../lib/router';
+import { useResource } from '../lib/useResource';
+import { Alert, Dead, Loading, Notice, Screen } from '../components/Screen';
+import { Timeline } from '../components/Timeline';
+import { BusyStrip } from '../components/BusyStrip';
+
+/** Guest step 3: where the plan stands, and the two things you can do to it. */
+export function YourPlan({ guestToken }: { guestToken: string }) {
+  const guest = useResource(() => api.getGuest(guestToken), `guest:${guestToken}`);
+
+  if (guest.loading) return <Loading what="loading your plan" />;
+  if (!guest.data) {
+    return <Dead title="this link doesn't work" body={guest.error ?? 'ask for a fresh one.'} />;
+  }
+
+  const { trip, thread, busyDays, contest } = guest.data;
+  const where = thread.slotDate ? slotLabel(thread.slotDate, thread.slotTime) : null;
+  const toAvailability = () => navigate(`/g/${guestToken}/availability`);
+
+  return (
+    <Screen trip={trip}>
+      <div className="scr-label">
+        <div className="scr-num">3</div>
+        <div className="scr-name">Your plan</div>
+      </div>
+
+      {guest.error ? <Alert>{guest.error}</Alert> : null}
+
+      {thread.releasedReason ? (
+        <Alert>
+          {thread.releasedReason === 'outbid'
+            ? 'you lost the bidding war for that slot — pick another one and try again.'
+            : 'that hold lapsed, so the slot went back in the pool. pick a new one.'}
+        </Alert>
+      ) : null}
+
+      {contest ? (
+        <Notice>
+          <a {...linkProps(`/g/${guestToken}/contested`)}>
+            someone else called this slot too — go outbid them →
+          </a>
+        </Notice>
+      ) : null}
+
+      {thread.needsNudge ? (
+        <Notice>
+          <a {...linkProps(`/g/${guestToken}/checkin`)}>
+            still on for {where}? confirm before it auto-releases →
+          </a>
+        </Notice>
+      ) : null}
+
+      {/* A released plan has no position on the timeline, so it gets the
+          same "nothing booked yet" treatment as a freshly floated one. */}
+      {thread.state === 'floated' || thread.state === 'released' || !where ? (
+        <>
+          <h1 className="h1">no plan yet</h1>
+          <p className="sub">
+            {thread.planNote
+              ? `you said: ${thread.planNote}`
+              : `tell ${trip.hostName} when you're around and what you'd want to do.`}
+          </p>
+          {where ? (
+            <div className="tag">you had asked for {where}</div>
+          ) : null}
+          <button type="button" className="btn" onClick={toAvailability}>
+            pick a day →
+          </button>
+        </>
+      ) : (
+        <>
+          <h1 className="h1">your plan with {trip.hostName}</h1>
+          <p className="sub">
+            {where}
+            {thread.planNote ? ` · ${thread.planNote}` : ''}
+          </p>
+
+          <Timeline state={thread.state} />
+
+          {thread.state === 'confirmed' ? (
+            <div className="tag" style={{ marginTop: 12 }}>
+              locked in by both of you · see you then
+            </div>
+          ) : (
+            <div className="tag" style={{ marginTop: 12 }}>
+              confirms once you both lock it in, or expires {EXPIRY_HOURS_BEFORE_SLOT}h before
+            </div>
+          )}
+
+          {thread.state === 'confirmed' ? null : thread.guestLocked ? (
+            <button type="button" className="btn" disabled>
+              you're in — waiting on {trip.hostName}
+            </button>
+          ) : thread.state === 'soft_held' ? (
+            <button
+              type="button"
+              className="btn"
+              onClick={(e) => {
+                e.currentTarget.classList.add('pressed');
+                void guest.run(() => api.confirm(guestToken));
+              }}
+            >
+              i'm in, confirm →
+            </button>
+          ) : (
+            <button type="button" className="btn" disabled>
+              waiting on {trip.hostName} to hold it
+            </button>
+          )}
+
+          <button type="button" className="btn ghost" onClick={toAvailability}>
+            actually, let me change it
+          </button>
+        </>
+      )}
+
+      <div className="divider" />
+
+      <div className="tag">
+        how packed is {trip.hostName}'s trip? (doesn't affect your slot)
+      </div>
+      <BusyStrip days={busyDays} focusDate={thread.slotDate} />
+    </Screen>
+  );
+}

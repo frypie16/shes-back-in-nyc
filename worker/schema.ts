@@ -1,0 +1,94 @@
+/**
+ * The database schema, as the single source of truth.
+ *
+ * The Worker applies this itself on its first request, so a fresh D1 database
+ * needs no migration step — you create an empty database in the Cloudflare
+ * dashboard and the app fills it in. Every statement is IF NOT EXISTS, so
+ * running it against an existing database changes nothing.
+ *
+ * `npm run db:schema` regenerates db/schema.sql from this file for anyone who
+ * would rather apply it by hand.
+ */
+export const SCHEMA: string[] = [
+  `CREATE TABLE IF NOT EXISTS trips (
+    id           TEXT PRIMARY KEY,
+    host_token   TEXT NOT NULL UNIQUE,   -- capability URL: /t/<host_token>
+    invite_token TEXT NOT NULL UNIQUE,   -- capability URL: /i/<invite_token>
+    title        TEXT NOT NULL,
+    host_name    TEXT NOT NULL,
+    -- The landing page headline. Defaults to the design's copy, but it is a
+    -- field rather than hardcoded text so a host writes their own and the app
+    -- never assumes anyone's pronouns.
+    headline     TEXT NOT NULL DEFAULT 'SHE''S BACK.',
+    start_date   TEXT NOT NULL,          -- yyyy-mm-dd
+    end_date     TEXT NOT NULL,
+    created_at   TEXT NOT NULL
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS busy_blocks (
+    id         TEXT PRIMARY KEY,
+    trip_id    TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    label      TEXT NOT NULL,
+    start_date TEXT NOT NULL,
+    end_date   TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_busy_trip ON busy_blocks(trip_id)`,
+
+  `CREATE TABLE IF NOT EXISTS guests (
+    id           TEXT PRIMARY KEY,
+    trip_id      TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    token        TEXT NOT NULL UNIQUE,   -- capability URL: /g/<token>
+    name         TEXT NOT NULL,
+    email        TEXT NOT NULL,
+    relationship TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    -- One guest per email per trip, so reopening the link recognizes them
+    -- instead of creating a duplicate. Stored lowercased.
+    UNIQUE (trip_id, email)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_guests_trip ON guests(trip_id)`,
+
+  // One plan thread per guest. Threads sharing a party_id have been merged.
+  `CREATE TABLE IF NOT EXISTS threads (
+    id              TEXT PRIMARY KEY,
+    trip_id         TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    guest_id        TEXT NOT NULL REFERENCES guests(id) ON DELETE CASCADE,
+    fidelity        INTEGER NOT NULL DEFAULT 0,
+    slot_date       TEXT,
+    slot_time       TEXT,
+    plan_note       TEXT,
+    plus_one        TEXT,
+    state           TEXT NOT NULL DEFAULT 'floated',
+    soft_held_at    TEXT,
+    guest_locked_at TEXT,
+    host_locked_at  TEXT,
+    nudged_at       TEXT,
+    released_reason TEXT,
+    party_id        TEXT,
+    updated_at      TEXT NOT NULL,
+    UNIQUE (trip_id, guest_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_threads_trip ON threads(trip_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_threads_slot ON threads(trip_id, slot_date, slot_time)`,
+
+  // The bidding war. One row per bid; each guest's newest bid is their
+  // standing offer, and the newest overall is "leading".
+  `CREATE TABLE IF NOT EXISTS bids (
+    id         TEXT PRIMARY KEY,
+    trip_id    TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    slot_key   TEXT NOT NULL,            -- "yyyy-mm-dd|HH:MM"
+    guest_id   TEXT NOT NULL REFERENCES guests(id) ON DELETE CASCADE,
+    text       TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_bids_slot ON bids(trip_id, slot_key, created_at)`,
+
+  // Set when the host awards a contested slot, ending bidding for everyone.
+  `CREATE TABLE IF NOT EXISTS slot_awards (
+    trip_id     TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    slot_key    TEXT NOT NULL,
+    winner_id   TEXT NOT NULL REFERENCES guests(id) ON DELETE CASCADE,
+    awarded_at  TEXT NOT NULL,
+    PRIMARY KEY (trip_id, slot_key)
+  )`,
+];

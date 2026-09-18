@@ -1,0 +1,173 @@
+# she's back in NYC
+
+Trip scheduling for friends. You set your dates once, share one link, and
+everyone picks a slot themselves — vaguely ("sometime that week"), roughly
+("Thursday-ish"), or exactly ("Thursday 7pm"). Two people who want the same
+exact slot end up in a bidding war, and you pick the winner.
+
+Built from the Claude Design handoff in `project/` — see
+[docs/design-handoff.md](docs/design-handoff.md) for the original brief and
+`chats/` for the design conversation.
+
+**Art direction:** paper cutouts on kraft paper, and a simplified New York MTA
+subway palette where each line color means exactly one thing:
+
+| Color  | State     | Means                                     |
+| ------ | --------- | ----------------------------------------- |
+| grey   | floated   | sometime that week, no day yet            |
+| yellow | candidate | a day is on the table                     |
+| orange | soft-held | tentatively yours, auto-releases          |
+| green  | confirmed | both sides locked it in                   |
+| red    | contested | two people want it, bidding is open       |
+| blue   | —         | navigation and merged party threads       |
+
+## Running it
+
+```bash
+npm install
+npm run dev         # Vite on :5173, API worker on :8787
+npm run db:seed     # optional, in another shell: demo trip with a live bidding war
+```
+
+The tables create themselves on the first request, so there is no migration
+step locally either.
+
+Open http://localhost:5173. With the demo data seeded:
+
+| Screen         | URL                                  |
+| -------------- | ------------------------------------ |
+| Host dashboard | `/t/devhosttoken0001`                |
+| Invite link    | `/i/devinvitetoken01`                |
+| A guest        | `/g/devguesttar0001` (Tar, mid-fight) |
+| Index of all   | `/screens`                           |
+
+The seed dates are relative to when you run it, so the demo always has a trip
+about to happen, a bidding war with hours left, and a soft-hold old enough to
+trigger the 72h nudge.
+
+Other scripts: `npm run typecheck`, `npm run build`, `npm run deploy`,
+`npm run db:export` (downloads your live data as SQL), `npm run db:schema`
+(regenerates `db/schema.sql` from `worker/schema.ts`).
+
+## Deploying it — free, and no terminal needed
+
+Everything runs on Cloudflare's free tier: Workers for the API, D1 for the
+database, static assets for the frontend, and a cron trigger for the timing
+rules. No credit card, and free projects here do not pause when traffic goes
+quiet. The limits (100K requests and 100K database writes a day) are roughly a
+thousand times what a trip with a few dozen friends uses.
+
+The whole deploy happens in two browser tabs — GitHub and the Cloudflare
+dashboard. Cloudflare runs the build on its own machines, so nothing needs a
+command line.
+
+**1. Get this code onto GitHub.** On [github.com/new](https://github.com/new)
+create a repository (private is fine). On the empty repo's page, choose **Add
+file → Upload files** and drag in the project folder. Skip `node_modules`,
+`dist` and `.wrangler` if you have them — they are rebuilt automatically.
+
+**2. Make the database.** In the Cloudflare dashboard, go to **Storage &
+Databases → D1 → Create database**. Name it `shes-back-in-nyc`. Open it and
+copy the **Database ID**. You do not need to create any tables: the app creates
+them itself on its first request.
+
+**3. Paste that ID into `wrangler.toml`.** In your GitHub repo, click
+`wrangler.toml`, then the pencil icon to edit. Replace
+`REPLACE_WITH_YOUR_DATABASE_ID` with the ID you copied, and commit.
+
+**4. Connect the repo and deploy.** In Cloudflare, go to **Compute (Workers) →
+Create → Import a repository**, pick your repo, and set:
+
+| Field          | Value             |
+| -------------- | ----------------- |
+| Build command  | `npm run build`   |
+| Deploy command | `npx wrangler deploy` |
+
+Click deploy and watch the build log. When it finishes you get a live URL like
+`https://shes-back-in-nyc.<your-subdomain>.workers.dev`. Open it, create your
+trip, and share the invite link it hands you.
+
+From then on, every commit to `main` redeploys — including any change made
+through GitHub's web editor.
+
+**A custom domain** is the only thing that costs money, and only because you
+buy the domain itself. The `workers.dev` URL is free forever and works fine for
+sending to friends.
+
+### If you do have a terminal
+
+```bash
+npx wrangler login
+npm run db:create   # paste the printed database_id into wrangler.toml
+npm run deploy
+```
+
+### Keeping your data
+
+Free tiers are a provider's promise, not a guarantee. `npm run db:export`
+writes the whole database to a SQL file, so you can always leave. Worth running
+once after a trip.
+
+## How it works
+
+```
+index.html + src/     the frontend (React, no router or state library)
+worker/               the API, the cron job, and the schema it applies itself
+shared/               types and date rules used by both
+db/                   generated schema.sql and the demo seed.sql
+project/              the original design files (not built or served)
+```
+
+One Worker serves both the API and the built frontend, so it is one deploy on
+one origin with no CORS.
+
+**There are no passwords.** Access is by unguessable link, the way a shared
+calendar invite works: a host link (`/t/…`), an invite link you share
+(`/i/…`), and a personal link each guest gets (`/g/…`). Each is 128 bits of
+randomness. Anyone with a link has that link's access, so treat the host link
+as private — and note that this is the reason the app needs a server at all:
+the API decides what each link may see, which is how one guest sees that
+Thursday is busy without seeing who booked it or what they are doing.
+
+**The state machine has a clock.** A soft-hold nobody confirms gets a check-in
+nudge after 72 hours and is released 24 hours before the slot, freeing it for
+someone else. That runs hourly as a Cloudflare cron trigger — a static site
+could not do it at all.
+
+**Merges and contests are different problems.** A contest is two guests wanting
+the same exact slot, resolved by bidding and an award. A merge is two guests
+who would be happy together, and it is derived: name another guest in "add a
+friend to the plan" and the host sees a merge request.
+
+## Deliberate differences from the mock
+
+- **The fake "9:41" status bar is gone**, replaced by a quiet trip name and
+  roundel. A real app should not draw a fake phone chrome.
+- **The bidding round and deadline chip are visible.** The mock had them hidden
+  (`display:none`). With live data, a bidding war has to say what round it is
+  and how long is left, or nobody knows the rules.
+- **"Synced to your calendar" is now "ready for your calendar"** with a real
+  `.ics` download, confirmed plans exporting as `CONFIRMED` and soft-holds as
+  `TENTATIVE`. Nothing here writes to your calendar, so the original wording
+  would have been a false claim.
+- **The landing headline is a field**, defaulting to the mock's "SHE'S BACK.".
+  Elsewhere the copy uses the host's name rather than a pronoun, so the app is
+  safe to reuse and never guesses.
+- **Screens are 390px on desktop, not the mock's 320px**, because these are now
+  real screens rather than gallery thumbnails. On a phone they fill the
+  viewport. `/screens` is an index of routes, not a pixel copy of the gallery.
+- **Slot times are New York wall-clock** (`TRIP_TZ` in `shared/dates.ts`),
+  resolved through the real UTC offset for each date so the 24h expiry does not
+  drift across a DST change. Change that one constant for a trip elsewhere.
+
+## Not built yet
+
+- **Email or push notifications.** The 72h nudge appears in-app when a guest
+  reopens their link; the hourly job stamps `nudged_at`, which is where a
+  sender would hook in (Resend's free tier does 100 a day). Right now you
+  chase people yourself.
+- **Live updates.** Screens load fresh data on navigation, but do not update
+  while you watch them. Refresh to see a new bid.
+- **Editing a trip** after creating it, and deleting one.
+- **Guest-facing "your note was received"** acknowledgement, and the empty
+  state for a guest who opens the link before you have set your dates.

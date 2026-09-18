@@ -1,0 +1,66 @@
+import type { ReactElement } from 'react';
+import { usePath } from './lib/router';
+import { Dead } from './components/Screen';
+import { GuestEntry } from './screens/GuestEntry';
+import { Availability } from './screens/Availability';
+import { YourPlan } from './screens/YourPlan';
+import { Contested } from './screens/Contested';
+import { CheckIn } from './screens/CheckIn';
+import { TripCreation } from './screens/TripCreation';
+import { HostDashboard } from './screens/HostDashboard';
+import { AwardSlot } from './screens/AwardSlot';
+import { CalendarSync } from './screens/CalendarSync';
+import { PartyMerge } from './screens/PartyMerge';
+import { ScreenIndex } from './screens/ScreenIndex';
+
+const TOKEN = '([a-z0-9]{8,48})';
+
+/**
+ * The route table. Guest links are /i/… before they identify and /g/… after;
+ * host links are /t/…. Each token is the only credential involved, which is
+ * why they are long and random.
+ */
+const ROUTES: { pattern: RegExp; render: (params: string[]) => ReactElement }[] = [
+  { pattern: /^\/$/, render: () => <TripCreation /> },
+  { pattern: /^\/screens\/?$/, render: () => <ScreenIndex /> },
+
+  { pattern: new RegExp(`^/i/${TOKEN}/?$`), render: ([t]) => <GuestEntry inviteToken={t} /> },
+
+  {
+    pattern: new RegExp(`^/g/${TOKEN}/availability/?$`),
+    render: ([t]) => <Availability guestToken={t} />,
+  },
+  {
+    pattern: new RegExp(`^/g/${TOKEN}/contested/?$`),
+    render: ([t]) => <Contested guestToken={t} />,
+  },
+  { pattern: new RegExp(`^/g/${TOKEN}/checkin/?$`), render: ([t]) => <CheckIn guestToken={t} /> },
+  { pattern: new RegExp(`^/g/${TOKEN}/?$`), render: ([t]) => <YourPlan guestToken={t} /> },
+
+  {
+    pattern: new RegExp(`^/t/${TOKEN}/award/(\\d{4}-\\d{2}-\\d{2})/(\\d{4})/?$`),
+    render: ([t, date, hhmm]) => <AwardSlot hostToken={t} date={date} hhmm={hhmm} />,
+  },
+  {
+    pattern: new RegExp(`^/t/${TOKEN}/calendar/?$`),
+    render: ([t]) => <CalendarSync hostToken={t} />,
+  },
+  { pattern: new RegExp(`^/t/${TOKEN}/merge/?$`), render: ([t]) => <PartyMerge hostToken={t} /> },
+  { pattern: new RegExp(`^/t/${TOKEN}/?$`), render: ([t]) => <HostDashboard hostToken={t} /> },
+];
+
+export function App() {
+  const path = usePath();
+
+  for (const route of ROUTES) {
+    const match = route.pattern.exec(path);
+    if (match) return route.render(match.slice(1));
+  }
+
+  return (
+    <Dead
+      title="nothing here"
+      body="check the link you were sent, or start a trip from the home screen."
+    />
+  );
+}

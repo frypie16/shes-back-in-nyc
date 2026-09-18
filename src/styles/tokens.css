@@ -1,0 +1,43 @@
+/*
+ * Design tokens, lifted from NYC Polished.dc.html.
+ *
+ * The palette is a simplified New York MTA subway scheme, and the line colors
+ * are load-bearing: each one means one state of a plan, everywhere it appears.
+ */
+:root {
+  /* MTA line colors, used as status signal */
+  --line-red: #ee352e; /* contested — a bidding war is open */
+  --line-orange: #ff6319; /* soft-held — tentatively yours */
+  --line-yellow: #fccc0a; /* candidate — a day is on the table */
+  --line-green: #00933c; /* confirmed — locked in by both sides */
+  --line-grey: #a7a9ac; /* floated — sometime that week */
+  --line-blue: #0039a6; /* navigation and merge threads */
+  --line-blue-dark: #00287a;
+
+  /* Paper */
+  --kraft: #e4ddd0;
+  --card: #fffdf9;
+  --ink: #141414;
+  --ink-soft: #79736a;
+  --ink-faint: #8a8378;
+  --ink-ghost: #a29c90;
+  --ink-whisper: #b3ab9d;
+  --ink-hairline: #c7c0b3;
+  --rule: #e3ddd0;
+  --sky: #fbe9d7;
+  --wash-green: #eafbe7;
+  --wash-green-ink: #0a5c26;
+  --wash-orange: #fff3e0;
+  --selected: #f4f1ea;
+
+  /* Paper-cutout elevation: a hard offset edge plus a soft cast shadow */
+  --lift: 0 2px 0 rgba(0, 0, 0, 0.06), 0 18px 34px -14px rgba(20, 15, 5, 0.28);
+  --hairline: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+
+  /* Paper-slider motion: things slide and land, they do not fade */
+  --slide: cubic-bezier(0.25, 0.9, 0.3, 1.2);
+  --press: cubic-bezier(0.3, 0.9, 0.4, 1.2);
+  --pop: cubic-bezier(0.2, 0.8, 0.3, 1.3);
+
+  --font: 'Archivo', Arial, Helvetica, sans-serif;
+}

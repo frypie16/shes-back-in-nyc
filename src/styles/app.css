@@ -1,0 +1,285 @@
+/*
+ * App shell. The design file was a gallery of 320px mock cards; these are the
+ * adjustments that turn one of those cards into a screen a person actually
+ * uses — real form controls, real focus states, and a frame that fills a phone
+ * but stays a paper cutout on a desktop.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+#root {
+  min-height: 100dvh;
+}
+
+.app {
+  min-height: 100dvh;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.frame {
+  width: 100%;
+  background: var(--card);
+  position: relative;
+  min-height: 100dvh;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* On anything wider than a phone, the screen becomes a paper card again. */
+@media (min-width: 760px) {
+  .app {
+    padding: 48px 24px 96px;
+  }
+  .frame {
+    width: 390px;
+    min-height: auto;
+    border-radius: 26px;
+    box-shadow: var(--lift);
+    overflow: hidden;
+  }
+  .frame::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 26px;
+    box-shadow: var(--hairline);
+    pointer-events: none;
+    z-index: 3;
+  }
+}
+
+/* The mock's fake "9:41" status bar is a mockup artifact; a real app gets a
+   quiet trip marker instead, so the header still reads as the same design. */
+.brandbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.brandbar .roundel {
+  width: 26px;
+  height: 26px;
+  font: 800 13px var(--font);
+}
+.brandbar .trip {
+  font: 600 12px var(--font);
+  color: var(--ink-whisper);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- real form controls wearing the design's clothes --- */
+
+input.field,
+textarea.field,
+select.field {
+  display: block;
+  width: 100%;
+  font-family: var(--font);
+  appearance: none;
+  -webkit-appearance: none;
+}
+input.field::placeholder,
+textarea.field::placeholder {
+  color: var(--ink-ghost);
+  opacity: 1;
+}
+textarea.field {
+  resize: vertical;
+  min-height: 76px;
+  line-height: 1.4;
+}
+.field:focus-visible,
+button:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid var(--line-blue);
+  outline-offset: 2px;
+}
+
+button.btn,
+button.pill,
+button.check,
+button.slat,
+button.tab2 {
+  font-family: var(--font);
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+button.btn {
+  display: block;
+  width: 100%;
+}
+button.btn[disabled],
+button.pill[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+button.btn[disabled]:active {
+  transform: none;
+  box-shadow: 0 4px 0 #000;
+}
+button.slat {
+  width: 100%;
+  text-align: left;
+  font: 500 15px var(--font);
+  color: var(--ink);
+}
+button.pill:active {
+  transform: scale(0.96);
+}
+button.check:active {
+  transform: scale(0.88);
+}
+
+/* Field labels reuse the design's .tag, but as real labels. */
+label.tag {
+  display: block;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.row > .field {
+  flex: 1;
+  margin: 0;
+}
+.pills {
+  margin-bottom: 8px;
+}
+.stack-gap {
+  margin-top: 6px;
+}
+
+/* --- state and feedback --- */
+
+.alert {
+  border: 2px solid var(--line-red);
+  background: #fff;
+  color: var(--line-red);
+  border-radius: 12px;
+  padding: 11px 13px;
+  font: 600 13px var(--font);
+  margin-bottom: 12px;
+}
+.notice {
+  border: 2px dashed var(--line-blue);
+  background: #fff;
+  color: var(--line-blue);
+  border-radius: 12px;
+  padding: 11px 13px;
+  font: 600 13px var(--font);
+  margin-bottom: 12px;
+}
+.loading {
+  padding: 60px 24px;
+  text-align: center;
+  font: 700 14px var(--font);
+  color: var(--ink-ghost);
+}
+
+/* A slat that is also a link out to another screen. */
+.slat.tappable {
+  cursor: pointer;
+  transition: transform 0.16s var(--press);
+}
+.slat.tappable:active {
+  transform: translateY(2px);
+}
+
+.empty {
+  border: 2px dashed var(--ink-hairline);
+  border-radius: 12px;
+  padding: 18px 14px;
+  font: 500 13px/1.45 var(--font);
+  color: var(--ink-soft);
+  background: #fff;
+  margin-bottom: 12px;
+}
+
+/* Share row on the host screens: the invite link is the whole product. */
+.share {
+  border: 2px solid var(--line-blue);
+  border-radius: 12px;
+  background: #fff;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.share code {
+  display: block;
+  font: 600 12px/1.4 ui-monospace, 'SF Mono', Menlo, monospace;
+  color: var(--line-blue);
+  word-break: break-all;
+  margin-bottom: 10px;
+}
+.share .btn {
+  margin-top: 0;
+}
+
+.subnav {
+  display: flex;
+  gap: 8px;
+  margin: 14px 0 0;
+  flex-wrap: wrap;
+}
+.subnav button {
+  flex: 1;
+  min-width: 120px;
+}
+
+.bid-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.crown {
+  font: 800 10px var(--font);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--line-yellow);
+  display: block;
+  margin-bottom: 4px;
+}
+.bid-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+/* --- gallery page --- */
+
+.gallery-note {
+  font: 500 13px/1.5 var(--font);
+  color: var(--ink-soft);
+  max-width: 620px;
+  margin: 0 0 32px 62px;
+}
+.card .phone {
+  position: relative;
+  z-index: 1;
+}
+
+/* --- motion --- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

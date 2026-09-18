@@ -1,0 +1,133 @@
+import type { Relationship } from '../shared/types';
+import { isDate } from '../shared/dates';
+
+export interface Env {
+  DB: D1Database;
+  ASSETS: Fetcher;
+}
+
+// Date helpers and the trip timing rules live in shared/ so the frontend uses
+// the same implementation; re-exported here so worker code has one import.
+export {
+  BID_WINDOW_HOURS,
+  EXPIRY_HOURS_BEFORE_SLOT,
+  SOFT_HOLD_NUDGE_HOURS,
+  TRIP_TZ,
+  addDays,
+  dayOfMonth,
+  eachDate,
+  hoursBetween,
+  isDate,
+  isTime,
+  slotInstant,
+  slotKeyOf,
+  slotLabel,
+  weekdayIndex,
+  weekdayName,
+} from '../shared/dates';
+
+export function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      // Capability URLs must never be cached by a shared cache.
+      'cache-control': 'no-store',
+    },
+  });
+}
+
+export class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export const badRequest = (m: string) => new HttpError(400, m);
+export const notFound = (m = 'not found') => new HttpError(404, m);
+
+export function newId(prefix: string): string {
+  return `${prefix}_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+}
+
+/**
+ * 128 bits of randomness in a URL-safe, unambiguous alphabet (no 0/O/1/l).
+ * These tokens are the only thing protecting a trip, so they are generated
+ * with the CSPRNG and never derived from user input.
+ */
+export function newToken(): string {
+  const alphabet = '23456789abcdefghijkmnpqrstuvwxyz';
+  const bytes = crypto.getRandomValues(new Uint8Array(26));
+  let out = '';
+  for (const b of bytes) out += alphabet[b % alphabet.length];
+  return out;
+}
+
+export function nowIso(): string {
+  return new Date().toISOString();
+}
+
+// ---------------------------------------------------------------------------
+// Input validation. Everything that reaches the database passes through here.
+// ---------------------------------------------------------------------------
+
+export const RELATIONSHIPS: Relationship[] = ['family', 'friend', 'work'];
+
+export function str(value: unknown, field: string, max: number, required = true): string {
+  if (value == null || value === '') {
+    if (required) throw badRequest(`${field} is required`);
+    return '';
+  }
+  if (typeof value !== 'string') throw badRequest(`${field} must be text`);
+  const trimmed = value.trim();
+  if (required && !trimmed) throw badRequest(`${field} is required`);
+  if (trimmed.length > max) throw badRequest(`${field} must be ${max} characters or fewer`);
+  return trimmed;
+}
+
+export function optStr(value: unknown, field: string, max: number): string | null {
+  const s = str(value, field, max, false);
+  return s === '' ? null : s;
+}
+
+export function dateField(value: unknown, field: string): string {
+  if (!isDate(value)) throw badRequest(`${field} must be a yyyy-mm-dd date`);
+  return value;
+}
+
+export function relationshipField(value: unknown): Relationship {
+  if (typeof value !== 'string' || !RELATIONSHIPS.includes(value as Relationship)) {
+    throw badRequest('relationship must be family, friend, or work');
+  }
+  return value as Relationship;
+}
+
+export function fidelityField(value: unknown): 0 | 1 | 2 {
+  if (value !== 0 && value !== 1 && value !== 2) throw badRequest('fidelity must be 0, 1, or 2');
+  return value;
+}
+
+export function normalizeEmail(value: unknown): string {
+  const email = str(value, 'email', 200).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw badRequest('that email looks off');
+  return email;
+}
+
+/** Bodies are tiny; refuse anything that isn't, before parsing it. */
+export async function readJson(request: Request): Promise<Record<string, unknown>> {
+  const length = Number(request.headers.get('content-length') ?? '0');
+  if (length > 8_192) throw badRequest('body too large');
+  let parsed: unknown;
+  try {
+    parsed = await request.json();
+  } catch {
+    throw badRequest('expected JSON');
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw badRequest('expected a JSON object');
+  }
+  return parsed as Record<string, unknown>;
+}
