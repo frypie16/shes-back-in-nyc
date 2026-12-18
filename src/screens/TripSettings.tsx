@@ -158,6 +158,12 @@ export function TripSettings({ hostToken }: { hostToken: string }) {
         onAdd={(block) => host.run(() => api.addBusyBlock(hostToken, block))}
       />
 
+      <a className="link-note" {...linkProps(`/t/${hostToken}/events`)}>
+        {data.hostCalendar.source
+          ? `your calendar is connected · ${data.hostCalendar.events.length} events →`
+          : 'or bring these in from your own calendar →'}
+      </a>
+
       {/* --- clearing out test data --- */}
       <div className="danger">
         <div className="tag">done testing?</div>

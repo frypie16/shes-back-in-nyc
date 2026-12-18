@@ -1,6 +1,7 @@
 import type {
   AvailabilityBody,
   BusyBlock,
+  EventVisibility,
   CreateTripBody,
   CreateTripResult,
   GuestPayload,
@@ -73,6 +74,10 @@ export const api = {
   bid: (guestToken: string, text: string) =>
     call<GuestPayload>('POST', `/api/guest/${guestToken}/bid`, { text }),
 
+  /** Tag along to one of the host's own events. */
+  joinEvent: (guestToken: string, eventId: string) =>
+    call<GuestPayload>('POST', `/api/guest/${guestToken}/join`, { eventId }),
+
   getHost: (hostToken: string) => call<HostPayload>('GET', `/api/host/${hostToken}`),
 
   updateTrip: (hostToken: string, body: UpdateTripBody) =>
@@ -102,6 +107,29 @@ export const api = {
 
   award: (hostToken: string, slotKey: string, guestId: string) =>
     call<HostPayload>('POST', `/api/host/${hostToken}/award`, { slotKey, guestId }),
+
+  /** Connect a published calendar link; an empty url disconnects. */
+  setCalendarLink: (hostToken: string, url: string, defaultVisibility?: EventVisibility) =>
+    call<HostPayload>('PUT', `/api/host/${hostToken}/calendar`, { url, defaultVisibility }),
+
+  syncCalendar: (hostToken: string) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/calendar/sync`, {}),
+
+  importCalendarFile: (hostToken: string, ics: string) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/calendar/file`, { ics }),
+
+  setEventVisibility: (hostToken: string, uid: string, visibility: EventVisibility) =>
+    call<HostPayload>('PUT', `/api/host/${hostToken}/calendar/visibility`, { uid, visibility }),
+
+  setDefaultVisibility: (
+    hostToken: string,
+    defaultVisibility: EventVisibility,
+    resetChoices = false,
+  ) =>
+    call<HostPayload>('PUT', `/api/host/${hostToken}/calendar/default`, {
+      defaultVisibility,
+      resetChoices,
+    }),
 
   merge: (hostToken: string, threadIds: string[]) =>
     call<HostPayload>('POST', `/api/host/${hostToken}/merge`, { threadIds }),

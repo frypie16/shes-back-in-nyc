@@ -98,6 +98,34 @@ export const SCHEMA: string[] = [
     awarded_at  TEXT NOT NULL,
     PRIMARY KEY (trip_id, slot_key)
   )`,
+
+  // The host's own calendar, read in from a published .ics link or a file.
+  // Each sync replaces this trip's rows wholesale, so the table only ever
+  // holds what the calendar says right now, inside the trip's dates.
+  `CREATE TABLE IF NOT EXISTS calendar_events (
+    id         TEXT NOT NULL,            -- UID, plus the original start for a repeat
+    trip_id    TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    uid        TEXT NOT NULL,            -- what visibility is keyed on
+    title      TEXT NOT NULL,
+    location   TEXT,
+    start_date TEXT NOT NULL,            -- trip wall clock
+    start_time TEXT,                     -- null = all day
+    end_date   TEXT NOT NULL,
+    end_time   TEXT,
+    free       INTEGER NOT NULL DEFAULT 0, -- "show as free": listed, not busy
+    PRIMARY KEY (trip_id, id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_calendar_events_trip ON calendar_events(trip_id, start_date)`,
+
+  // What the host chose to show for an event. Kept apart from the events so a
+  // re-sync, which replaces every event row, never forgets a choice. Keyed on
+  // the UID, so hiding a repeating event hides every repeat.
+  `CREATE TABLE IF NOT EXISTS calendar_choices (
+    trip_id    TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    uid        TEXT NOT NULL,
+    visibility TEXT NOT NULL,            -- 'shown' | 'busy' | 'hidden'
+    PRIMARY KEY (trip_id, uid)
+  )`,
 ];
 
 /**
@@ -113,6 +141,15 @@ export const MIGRATIONS: string[] = [
   `ALTER TABLE busy_blocks ADD COLUMN end_time TEXT`,
   `ALTER TABLE busy_blocks ADD COLUMN weekdays TEXT NOT NULL DEFAULT ''`,
   `ALTER TABLE threads ADD COLUMN candidate_dates TEXT NOT NULL DEFAULT ''`,
+  // Calendar sync. The URL is a secret like the host token: it is only ever
+  // returned to the host link, never to a guest.
+  `ALTER TABLE trips ADD COLUMN calendar_url TEXT`,
+  `ALTER TABLE trips ADD COLUMN calendar_source TEXT`,
+  `ALTER TABLE trips ADD COLUMN calendar_synced_at TEXT`,
+  `ALTER TABLE trips ADD COLUMN calendar_error TEXT`,
+  `ALTER TABLE trips ADD COLUMN calendar_default TEXT NOT NULL DEFAULT 'shown'`,
+  // Set when a guest tags along to one of the host's own events.
+  `ALTER TABLE threads ADD COLUMN event_id TEXT`,
 ];
 
 /** True when a failed migration just means the column is already there. */

@@ -95,6 +95,29 @@ CREATE TABLE IF NOT EXISTS slot_awards (
     PRIMARY KEY (trip_id, slot_key)
   );
 
+CREATE TABLE IF NOT EXISTS calendar_events (
+    id         TEXT NOT NULL,            -- UID, plus the original start for a repeat
+    trip_id    TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    uid        TEXT NOT NULL,            -- what visibility is keyed on
+    title      TEXT NOT NULL,
+    location   TEXT,
+    start_date TEXT NOT NULL,            -- trip wall clock
+    start_time TEXT,                     -- null = all day
+    end_date   TEXT NOT NULL,
+    end_time   TEXT,
+    free       INTEGER NOT NULL DEFAULT 0, -- "show as free": listed, not busy
+    PRIMARY KEY (trip_id, id)
+  );
+
+CREATE INDEX IF NOT EXISTS idx_calendar_events_trip ON calendar_events(trip_id, start_date);
+
+CREATE TABLE IF NOT EXISTS calendar_choices (
+    trip_id    TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    uid        TEXT NOT NULL,
+    visibility TEXT NOT NULL,            -- 'shown' | 'busy' | 'hidden'
+    PRIMARY KEY (trip_id, uid)
+  );
+
 ALTER TABLE busy_blocks ADD COLUMN start_time TEXT;
 
 ALTER TABLE busy_blocks ADD COLUMN end_time TEXT;
@@ -102,3 +125,15 @@ ALTER TABLE busy_blocks ADD COLUMN end_time TEXT;
 ALTER TABLE busy_blocks ADD COLUMN weekdays TEXT NOT NULL DEFAULT '';
 
 ALTER TABLE threads ADD COLUMN candidate_dates TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE trips ADD COLUMN calendar_url TEXT;
+
+ALTER TABLE trips ADD COLUMN calendar_source TEXT;
+
+ALTER TABLE trips ADD COLUMN calendar_synced_at TEXT;
+
+ALTER TABLE trips ADD COLUMN calendar_error TEXT;
+
+ALTER TABLE trips ADD COLUMN calendar_default TEXT NOT NULL DEFAULT 'shown';
+
+ALTER TABLE threads ADD COLUMN event_id TEXT;

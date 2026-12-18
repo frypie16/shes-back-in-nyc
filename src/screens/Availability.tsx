@@ -9,7 +9,7 @@ import {
   windowLabel,
 } from '../../shared/dates';
 import { api } from '../lib/api';
-import { navigate } from '../lib/router';
+import { linkProps, navigate } from '../lib/router';
 import { useResource } from '../lib/useResource';
 import { Alert, Dead, Loading, Notice, Screen } from '../components/Screen';
 import { FidelityTabs } from '../components/FidelityTabs';
@@ -45,7 +45,7 @@ export function Availability({ guestToken }: { guestToken: string }) {
     return <Dead title="this link doesn't work" body={guest.error ?? 'ask for a fresh one.'} />;
   }
 
-  const { trip, thread, busyDays } = guest.data;
+  const { trip, thread, busyDays, hostEvents } = guest.data;
 
   // When the host has settled on a day and is waiting for a time, start on
   // the exact-time tab with that day already filled in.
@@ -120,6 +120,18 @@ export function Availability({ guestToken }: { guestToken: string }) {
         <div className="scr-name">Availability</div>
       </div>
       <h1 className="h1">when's good?</h1>
+
+      {hostEvents.length > 0 ? (
+        <a className="tagalong-link" {...linkProps(`/g/${guestToken}/plans`)}>
+          <span>
+            <strong>or tag along</strong>
+            <br />
+            {hostEvents.length} {hostEvents.length === 1 ? 'thing' : 'things'} {trip.hostName}{' '}
+            already has planned
+          </span>
+          <span aria-hidden="true">→</span>
+        </a>
+      ) : null}
 
       {awaitingTime && thread.slotDate ? (
         <Notice>

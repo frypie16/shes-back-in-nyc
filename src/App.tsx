@@ -14,6 +14,8 @@ import { PartyMerge } from './screens/PartyMerge';
 import { HostPlanDetail } from './screens/HostPlanDetail';
 import { TripSettings } from './screens/TripSettings';
 import { ScreenIndex } from './screens/ScreenIndex';
+import { HostPlans } from './screens/HostPlans';
+import { HostEvents } from './screens/HostEvents';
 
 const TOKEN = '([a-z0-9]{8,48})';
 
@@ -37,6 +39,7 @@ const ROUTES: { pattern: RegExp; render: (params: string[]) => ReactElement }[] 
     render: ([t]) => <Contested guestToken={t} />,
   },
   { pattern: new RegExp(`^/g/${TOKEN}/checkin/?$`), render: ([t]) => <CheckIn guestToken={t} /> },
+  { pattern: new RegExp(`^/g/${TOKEN}/plans/?$`), render: ([t]) => <HostPlans guestToken={t} /> },
   { pattern: new RegExp(`^/g/${TOKEN}/?$`), render: ([t]) => <YourPlan guestToken={t} /> },
 
   {
@@ -48,6 +51,7 @@ const ROUTES: { pattern: RegExp; render: (params: string[]) => ReactElement }[] 
     render: ([t]) => <CalendarSync hostToken={t} />,
   },
   { pattern: new RegExp(`^/t/${TOKEN}/merge/?$`), render: ([t]) => <PartyMerge hostToken={t} /> },
+  { pattern: new RegExp(`^/t/${TOKEN}/events/?$`), render: ([t]) => <HostEvents hostToken={t} /> },
   {
     pattern: new RegExp(`^/t/${TOKEN}/settings/?$`),
     render: ([t]) => <TripSettings hostToken={t} />,

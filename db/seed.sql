@@ -8,6 +8,7 @@
 --   host   → /t/devhosttoken0001
 --   invite → /i/devinvitetoken01
 --   guest  → /g/devguesttar0001   (Tar, mid bidding war with Jamie)
+--   guest  → /g/devguestsam00001/plans   (Sam, who could tag along to Mira's plans)
 --
 -- Re-runnable: clears the demo trip first.
 
@@ -17,6 +18,8 @@ DELETE FROM guests WHERE trip_id = 'trip_demo';
 DELETE FROM threads WHERE trip_id = 'trip_demo';
 DELETE FROM bids WHERE trip_id = 'trip_demo';
 DELETE FROM slot_awards WHERE trip_id = 'trip_demo';
+DELETE FROM calendar_events WHERE trip_id = 'trip_demo';
+DELETE FROM calendar_choices WHERE trip_id = 'trip_demo';
 
 INSERT INTO trips (id, host_token, invite_token, title, host_name, headline, start_date, end_date, created_at)
 VALUES ('trip_demo', 'devhosttoken0001', 'devinvitetoken01', 'NYC — Climate Week', 'Mira',
@@ -56,3 +59,29 @@ INSERT INTO bids (id, trip_id, slot_key, guest_id, text, created_at) VALUES
   ('bid_2', 'trip_demo', date('now', '+5 days') || '|19:00', 'g_jamie', '📜 wrote a haiku',            strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 hours')),
   ('bid_3', 'trip_demo', date('now', '+5 days') || '|19:00', 'g_tar',   '🐑 sheep, plus I drive',      strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-4 hours')),
   ('bid_4', 'trip_demo', date('now', '+5 days') || '|19:00', 'g_jamie', '📜 haiku + laundry, 1 month', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-3 hours'));
+
+-- Mira's own calendar, as if synced from a published iCloud link: a gallery
+-- opening Priya has already tagged along to, a run anyone can join, a
+-- dentist appointment shown to guests as busy time only, and an all-day
+-- "NYC" event hidden because it just spans the whole trip.
+UPDATE trips SET calendar_source = 'file', calendar_synced_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-20 minutes'),
+                 calendar_default = 'shown'
+ WHERE id = 'trip_demo';
+
+INSERT INTO calendar_events (id, trip_id, uid, title, location, start_date, start_time, end_date, end_time, free) VALUES
+  ('ev_gallery', 'trip_demo', 'ev_gallery', 'Gallery opening at Pace', 'Pace Gallery', date('now', '+4 days'), '18:00', date('now', '+4 days'), '20:00', 0),
+  ('ev_run',     'trip_demo', 'ev_run',     'Hudson River run',        'Pier 45',      date('now', '+6 days'), '07:30', date('now', '+6 days'), '08:30', 0),
+  ('ev_dentist', 'trip_demo', 'ev_dentist', 'Dentist',                 NULL,           date('now', '+9 days'), '10:00', date('now', '+9 days'), '11:00', 0),
+  ('ev_market',  'trip_demo', 'ev_market',  'Holiday market wander',   'Union Square', date('now', '+10 days'), NULL,   date('now', '+10 days'), NULL,   0),
+  ('ev_nyc',     'trip_demo', 'ev_nyc',     'NYC',                     NULL,           date('now', '+3 days'), NULL,    date('now', '+13 days'), NULL,   1);
+
+INSERT INTO calendar_choices (trip_id, uid, visibility) VALUES
+  ('trip_demo', 'ev_dentist', 'busy'),
+  ('trip_demo', 'ev_nyc',     'hidden');
+
+-- Priya tagged along to the gallery opening instead of waiting on a time.
+UPDATE threads
+   SET fidelity = 2, slot_date = date('now', '+4 days'), slot_time = '18:00', candidate_dates = '',
+       plan_note = 'tagging along: Gallery opening at Pace', state = 'soft_held',
+       soft_held_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 days'), event_id = 'ev_gallery'
+ WHERE id = 't_priya';

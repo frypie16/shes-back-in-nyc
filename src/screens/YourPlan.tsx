@@ -16,7 +16,8 @@ export function YourPlan({ guestToken }: { guestToken: string }) {
     return <Dead title="this link doesn't work" body={guest.error ?? 'ask for a fresh one.'} />;
   }
 
-  const { trip, thread, busyDays, contest } = guest.data;
+  const { trip, thread, busyDays, contest, hostEvents } = guest.data;
+  const joined = thread.eventId ? hostEvents.find((e) => e.id === thread.eventId) : undefined;
   // A plan can be one settled slot, or several days still on the table.
   const where = thread.slotDate
     ? slotLabel(thread.slotDate, thread.slotTime)
@@ -78,6 +79,16 @@ export function YourPlan({ guestToken }: { guestToken: string }) {
           <button type="button" className="btn" onClick={toAvailability}>
             pick a day →
           </button>
+          {hostEvents.length > 0 ? (
+            <a className="tagalong-link" {...linkProps(`/g/${guestToken}/plans`)}>
+              <span>
+                <strong>or tag along</strong>
+                <br />
+                see what {trip.hostName} already has planned
+              </span>
+              <span aria-hidden="true">→</span>
+            </a>
+          ) : null}
         </>
       ) : (
         <>
@@ -86,6 +97,24 @@ export function YourPlan({ guestToken }: { guestToken: string }) {
             {where}
             {thread.planNote ? ` · ${thread.planNote}` : ''}
           </p>
+
+          {joined ? (
+            <a className="tagalong-link joined" {...linkProps(`/g/${guestToken}/plans`)}>
+              <span>
+                <strong>tagging along to {trip.hostName}'s plan</strong>
+                <br />
+                {[
+                  joined.location,
+                  joined.othersJoined
+                    ? `${joined.othersJoined} other${joined.othersJoined === 1 ? '' : 's'} going`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || 'see the rest of the plans'}
+              </span>
+              <span aria-hidden="true">→</span>
+            </a>
+          ) : null}
 
           <Timeline state={thread.state} />
 

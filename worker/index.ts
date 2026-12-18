@@ -4,14 +4,25 @@ import {
   type AwardRow,
   type BidRow,
   type BusyBlockRow,
+  type CalendarChoiceRow,
+  type CalendarEventRow,
   type GuestRow,
   type ThreadRow,
   type TripRow,
   findContests,
   guestPayload,
   hostPayload,
+  resolveEvents,
   tripSummary,
 } from './views';
+import {
+  fetchCalendar,
+  normalizeCalendarUrl,
+  resyncAll,
+  resyncTrip,
+  storeCalendar,
+  visibilityField,
+} from './calendar';
 import {
   type Env,
   EXPIRY_HOURS_BEFORE_SLOT,
@@ -35,6 +46,7 @@ import {
   slotInstant,
   slotKeyOf,
   str,
+  tripWallClock,
 } from './util';
 
 // ---------------------------------------------------------------------------
@@ -50,8 +62,9 @@ const tripByInviteToken = (env: Env, token: string) =>
 const guestByToken = (env: Env, token: string) =>
   env.DB.prepare('SELECT * FROM guests WHERE token = ?').bind(token).first<GuestRow>();
 
-async function tripContext(env: Env, tripId: string) {
-  const [guests, threads, blocks, bids, awards] = await Promise.all([
+async function tripContext(env: Env, trip: TripRow) {
+  const tripId = trip.id;
+  const [guests, threads, blocks, bids, awards, events, choices] = await Promise.all([
     env.DB.prepare('SELECT * FROM guests WHERE trip_id = ? ORDER BY created_at')
       .bind(tripId)
       .all<GuestRow>(),
@@ -63,6 +76,14 @@ async function tripContext(env: Env, tripId: string) {
       .bind(tripId)
       .all<BidRow>(),
     env.DB.prepare('SELECT * FROM slot_awards WHERE trip_id = ?').bind(tripId).all<AwardRow>(),
+    env.DB.prepare(
+      'SELECT * FROM calendar_events WHERE trip_id = ? ORDER BY start_date, start_time',
+    )
+      .bind(tripId)
+      .all<CalendarEventRow>(),
+    env.DB.prepare('SELECT * FROM calendar_choices WHERE trip_id = ?')
+      .bind(tripId)
+      .all<CalendarChoiceRow>(),
   ]);
   return {
     guests: guests.results,
@@ -70,6 +91,7 @@ async function tripContext(env: Env, tripId: string) {
     blocks: blocks.results,
     bids: bids.results,
     awards: awards.results,
+    events: resolveEvents(trip, events.results, choices.results),
   };
 }
 
@@ -206,7 +228,7 @@ async function identify({ env, request, params }: Ctx): Promise<Response> {
 
 async function getGuest({ env, params }: Ctx): Promise<Response> {
   const { guest, trip, thread } = await requireGuest(env, params[0]);
-  const ctx = await tripContext(env, trip.id);
+  const ctx = await tripContext(env, trip);
   return json(
     guestPayload(
       trip,
@@ -217,6 +239,7 @@ async function getGuest({ env, params }: Ctx): Promise<Response> {
       ctx.bids,
       ctx.awards,
       ctx.guests,
+      ctx.events,
       new Date(),
     ),
   );
@@ -257,7 +280,7 @@ async function putAvailability({ env, request, params }: Ctx): Promise<Response>
 
   // Claiming a free exact slot soft-holds it straight away. If someone else
   // already holds it, both sides stay candidates and the bidding war opens.
-  const ctx = await tripContext(env, trip.id);
+  const ctx = await tripContext(env, trip);
   const others = ctx.threads.filter((t) => t.guest_id !== guest.id);
   let state: ThreadState = fidelity === 0 ? 'floated' : 'candidate';
   let softHeldAt: string | null = null;
@@ -269,7 +292,8 @@ async function putAvailability({ env, request, params }: Ctx): Promise<Response>
         t.slot_date &&
         slotKeyOf(t.slot_date, t.slot_time) === key &&
         t.state !== 'released' &&
-        t.fidelity === 2,
+        t.fidelity === 2 &&
+        !t.event_id,
     );
     // A slot both sides already locked in is gone, and a bidding war cannot
     // reopen it — say so rather than parking the guest as a silent candidate.
@@ -289,7 +313,7 @@ async function putAvailability({ env, request, params }: Ctx): Promise<Response>
         SET fidelity = ?, slot_date = ?, slot_time = ?, candidate_dates = ?,
             plan_note = ?, plus_one = ?, state = ?, soft_held_at = ?,
             guest_locked_at = NULL, host_locked_at = NULL,
-            nudged_at = NULL, released_reason = NULL, ${touch}
+            nudged_at = NULL, released_reason = NULL, event_id = NULL, ${touch}
       WHERE id = ?`,
   )
     .bind(
@@ -312,7 +336,8 @@ async function putAvailability({ env, request, params }: Ctx): Promise<Response>
 async function guestConfirm({ env, request, params }: Ctx): Promise<Response> {
   const { thread } = await requireGuest(env, params[0]);
   // The gate that stops a day-level plan being confirmed with no time on it.
-  if (thread.state === 'needs_time' || !thread.slot_time) {
+  // Tagging along to an all-day event is the exception: the event is the time.
+  if (thread.state === 'needs_time' || (!thread.slot_time && !thread.event_id)) {
     throw badRequest('add a time first, then you can lock it in');
   }
   if (thread.state !== 'soft_held' && thread.state !== 'confirmed') {
@@ -337,7 +362,8 @@ async function guestRelease({ env, request, params }: Ctx): Promise<Response> {
     `UPDATE threads
         SET state = 'floated', fidelity = 0, slot_date = NULL, slot_time = NULL,
             candidate_dates = '', soft_held_at = NULL, guest_locked_at = NULL,
-            host_locked_at = NULL, nudged_at = NULL, released_reason = NULL, ${touch}
+            host_locked_at = NULL, nudged_at = NULL, released_reason = NULL, event_id = NULL,
+            ${touch}
       WHERE id = ?`,
   )
     .bind(now, thread.id)
@@ -353,7 +379,7 @@ async function placeBid({ env, request, params }: Ctx): Promise<Response> {
   if (!thread.slot_date || !thread.slot_time) throw badRequest('you have no exact slot to bid on');
   const key = slotKeyOf(thread.slot_date, thread.slot_time);
 
-  const ctx = await tripContext(env, trip.id);
+  const ctx = await tripContext(env, trip);
   const contests = findContests(ctx.threads, ctx.awards);
   const contending = contests.get(key);
   if (!contending?.some((t) => t.guest_id === guest.id)) {
@@ -370,11 +396,64 @@ async function placeBid({ env, request, params }: Ctx): Promise<Response> {
   return getGuest({ env, request, url: new URL(request.url), params });
 }
 
+/**
+ * Tag along to one of the host's own plans. The guest's plan takes the
+ * event's day and time and is soft-held straight away — the host still locks
+ * it in, because not every dinner wants a plus-one. Any number of guests can
+ * join the same event, so this never opens a bidding war.
+ */
+async function joinEvent({ env, request, params }: Ctx): Promise<Response> {
+  const { trip, thread } = await requireGuest(env, params[0]);
+  const body = await readJson(request);
+  const eventId = str(body.eventId, 'eventId', 300);
+
+  const ctx = await tripContext(env, trip);
+  const event = ctx.events.find((e) => e.id === eventId);
+  if (!event || event.visibility !== 'shown') {
+    throw notFound('that plan is not open to join any more');
+  }
+  const today = tripWallClock(new Date());
+  if (event.end_date < today.date) throw badRequest('that plan already happened');
+
+  const now = nowIso();
+  const note = `tagging along: ${event.title}`.slice(0, 140);
+  await env.DB.prepare(
+    `UPDATE threads
+        SET fidelity = ?, slot_date = ?, slot_time = ?, candidate_dates = '',
+            plan_note = ?, state = 'soft_held', soft_held_at = ?, event_id = ?,
+            guest_locked_at = NULL, host_locked_at = NULL,
+            nudged_at = NULL, released_reason = NULL, ${touch}
+      WHERE id = ?`,
+  )
+    .bind(
+      event.start_time ? 2 : 1,
+      event.start_date,
+      event.start_time,
+      note,
+      now,
+      event.id,
+      now,
+      thread.id,
+    )
+    .run();
+
+  return getGuest({ env, request, url: new URL(request.url), params });
+}
+
 async function getHost({ env, params, url }: Ctx): Promise<Response> {
   const trip = await requireHost(env, params[0]);
-  const ctx = await tripContext(env, trip.id);
+  const ctx = await tripContext(env, trip);
   return json(
-    hostPayload(trip, ctx.guests, ctx.threads, ctx.blocks, ctx.bids, ctx.awards, url.origin),
+    hostPayload(
+      trip,
+      ctx.guests,
+      ctx.threads,
+      ctx.blocks,
+      ctx.bids,
+      ctx.awards,
+      ctx.events,
+      url.origin,
+    ),
   );
 }
 
@@ -390,7 +469,7 @@ async function hostLock({ env, request, params, url }: Ctx): Promise<Response> {
   // Both a day and a time have to exist before anyone can lock it in. A plan
   // missing its time goes through pick-day → the guest adds a time instead.
   if (!thread.slot_date) throw badRequest('pick which day works first');
-  if (!thread.slot_time) {
+  if (!thread.slot_time && !thread.event_id) {
     throw badRequest('this plan has no time yet — ask them to add one first');
   }
 
@@ -430,7 +509,7 @@ async function pickDay({ env, request, params, url }: Ctx): Promise<Response> {
     `UPDATE threads
         SET slot_date = ?, slot_time = NULL, state = 'needs_time', fidelity = 1,
             soft_held_at = NULL, guest_locked_at = NULL, host_locked_at = NULL,
-            nudged_at = NULL, released_reason = NULL, ${touch}
+            nudged_at = NULL, released_reason = NULL, event_id = NULL, ${touch}
       WHERE id = ?`,
   )
     .bind(date, now, thread.id)
@@ -449,7 +528,8 @@ async function hostRelease({ env, request, params, url }: Ctx): Promise<Response
     `UPDATE threads
         SET state = 'floated', fidelity = 0, slot_date = NULL, slot_time = NULL,
             candidate_dates = '', soft_held_at = NULL, guest_locked_at = NULL,
-            host_locked_at = NULL, nudged_at = NULL, released_reason = NULL, ${touch}
+            host_locked_at = NULL, nudged_at = NULL, released_reason = NULL, event_id = NULL,
+            ${touch}
       WHERE id = ? AND trip_id = ?`,
   )
     .bind(now, threadId, trip.id)
@@ -463,7 +543,7 @@ async function awardSlot({ env, request, params, url }: Ctx): Promise<Response> 
   const slotKey = str(body.slotKey, 'slotKey', 40);
   const winnerId = str(body.guestId, 'guestId', 60);
 
-  const ctx = await tripContext(env, trip.id);
+  const ctx = await tripContext(env, trip);
   const contending = findContests(ctx.threads, ctx.awards).get(slotKey);
   if (!contending) throw badRequest('that slot is not contested');
   const winner = contending.find((t) => t.guest_id === winnerId);
@@ -556,8 +636,99 @@ async function updateTrip({ env, request, params, url }: Ctx): Promise<Response>
     .bind(title, hostName, headline, startDate, endDate, trip.id)
     .run();
 
+  // New dates mean a different slice of the calendar.
+  if (
+    trip.calendar_source === 'url' &&
+    (startDate !== trip.start_date || endDate !== trip.end_date)
+  ) {
+    await resyncTrip(env, { ...trip, start_date: startDate, end_date: endDate });
+  }
+
   return getHost({ env, request, url, params });
 }
+
+// --- the host's own calendar -----------------------------------------------
+
+/** Connect a published calendar link, or disconnect with an empty one. */
+async function setCalendarLink({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const body = await readJson(request);
+  if (body.defaultVisibility !== undefined) {
+    await env.DB.prepare('UPDATE trips SET calendar_default = ? WHERE id = ?')
+      .bind(visibilityField(body.defaultVisibility, 'default'), trip.id)
+      .run();
+  }
+
+  if (body.url === '' || body.url === null) {
+    // Disconnect. The per-event choices stay, in case the same calendar comes
+    // back; they do nothing without events.
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM calendar_events WHERE trip_id = ?').bind(trip.id),
+      env.DB.prepare(
+        `UPDATE trips SET calendar_source = NULL, calendar_url = NULL,
+                calendar_synced_at = NULL, calendar_error = NULL WHERE id = ?`,
+      ).bind(trip.id),
+    ]);
+    return getHost({ env, request, url, params });
+  }
+
+  const link = normalizeCalendarUrl(body.url);
+  // Read it before saving, so a bad link fails here with a reason instead of
+  // being saved and failing quietly every hour.
+  const text = await fetchCalendar(link);
+  await storeCalendar(env, trip, text, { kind: 'url', url: link });
+  return getHost({ env, request, url, params });
+}
+
+async function syncCalendarNow({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  if (trip.calendar_source !== 'url') throw badRequest('connect a calendar link first');
+  await resyncTrip(env, trip);
+  return getHost({ env, request, url, params });
+}
+
+/** A one-off .ics upload, for a host who would rather not publish a link. */
+async function importCalendarFile({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const body = await readJson(request, 5_500_000);
+  if (typeof body.ics !== 'string' || !body.ics.trim()) throw badRequest('pick an .ics file');
+  if (body.ics.length > 5_000_000) throw badRequest('that calendar is too big to read');
+  await storeCalendar(env, trip, body.ics, { kind: 'file' });
+  return getHost({ env, request, url, params });
+}
+
+async function setEventVisibility({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const body = await readJson(request);
+  const uid = str(body.uid, 'uid', 300);
+  const visibility = visibilityField(body.visibility);
+  await env.DB.prepare(
+    `INSERT INTO calendar_choices (trip_id, uid, visibility) VALUES (?, ?, ?)
+     ON CONFLICT (trip_id, uid) DO UPDATE SET visibility = excluded.visibility`,
+  )
+    .bind(trip.id, uid, visibility)
+    .run();
+  return getHost({ env, request, url, params });
+}
+
+/**
+ * Change what events start as. With resetChoices, every per-event pick goes
+ * too, so the whole calendar follows the new default.
+ */
+async function setDefaultVisibility({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const body = await readJson(request);
+  const visibility = visibilityField(body.defaultVisibility, 'default');
+  const statements = [
+    env.DB.prepare('UPDATE trips SET calendar_default = ? WHERE id = ?').bind(visibility, trip.id),
+  ];
+  if (body.resetChoices === true) {
+    statements.push(env.DB.prepare('DELETE FROM calendar_choices WHERE trip_id = ?').bind(trip.id));
+  }
+  await env.DB.batch(statements);
+  return getHost({ env, request, url, params });
+}
+
 
 /** Read and validate one busy block from a request body. */
 function busyBlockFrom(body: Record<string, unknown>) {
@@ -693,6 +864,7 @@ const routes: { method: string; pattern: RegExp; handler: (ctx: Ctx) => Promise<
   { method: 'POST', pattern: new RegExp(`^/api/guest/${TOKEN}/confirm$`), handler: guestConfirm },
   { method: 'POST', pattern: new RegExp(`^/api/guest/${TOKEN}/release$`), handler: guestRelease },
   { method: 'POST', pattern: new RegExp(`^/api/guest/${TOKEN}/bid$`), handler: placeBid },
+  { method: 'POST', pattern: new RegExp(`^/api/guest/${TOKEN}/join$`), handler: joinEvent },
   { method: 'GET', pattern: new RegExp(`^/api/host/${TOKEN}$`), handler: getHost },
   { method: 'PUT', pattern: new RegExp(`^/api/host/${TOKEN}/trip$`), handler: updateTrip },
   { method: 'POST', pattern: new RegExp(`^/api/host/${TOKEN}/lock$`), handler: hostLock },
@@ -720,6 +892,27 @@ const routes: { method: string; pattern: RegExp; handler: (ctx: Ctx) => Promise<
     method: 'POST',
     pattern: new RegExp(`^/api/host/${TOKEN}/reset-guests$`),
     handler: resetGuests,
+  },
+  { method: 'PUT', pattern: new RegExp(`^/api/host/${TOKEN}/calendar$`), handler: setCalendarLink },
+  {
+    method: 'POST',
+    pattern: new RegExp(`^/api/host/${TOKEN}/calendar/sync$`),
+    handler: syncCalendarNow,
+  },
+  {
+    method: 'POST',
+    pattern: new RegExp(`^/api/host/${TOKEN}/calendar/file$`),
+    handler: importCalendarFile,
+  },
+  {
+    method: 'PUT',
+    pattern: new RegExp(`^/api/host/${TOKEN}/calendar/visibility$`),
+    handler: setEventVisibility,
+  },
+  {
+    method: 'PUT',
+    pattern: new RegExp(`^/api/host/${TOKEN}/calendar/default$`),
+    handler: setDefaultVisibility,
   },
 ];
 
@@ -832,6 +1025,14 @@ export default {
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
     await ensureSchema(env);
     const result = await runScheduled(env);
-    console.log(`cron: released ${result.expired}, nudged ${result.nudged}`);
+    // Keep each linked calendar current. A failure is recorded on the trip,
+    // so one broken link cannot stop the rest.
+    const synced = await resyncAll(env).catch((err: unknown) => {
+      console.error('calendar sync', err);
+      return 0;
+    });
+    console.log(
+      `cron: released ${result.expired}, nudged ${result.nudged}, calendars synced ${synced}`,
+    );
   },
 };

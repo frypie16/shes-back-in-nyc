@@ -151,6 +151,13 @@ export function HostDashboard({ hostToken }: { hostToken: string }) {
         <button
           type="button"
           className="btn ghost"
+          onClick={() => navigate(`/t/${hostToken}/events`)}
+        >
+          your calendar
+        </button>
+        <button
+          type="button"
+          className="btn ghost"
           onClick={() => navigate(`/t/${hostToken}/settings`)}
         >
           trip settings

@@ -20,6 +20,7 @@ export {
   eachDate,
   hoursBetween,
   isDate,
+  isKnownTimeZone,
   isTime,
   mergeSpans,
   slotInstant,
@@ -29,8 +30,10 @@ export {
   spansOverlap,
   toMinutes,
   toTime,
+  tripWallClock,
   weekdayIndex,
   weekdayName,
+  zonedInstant,
 } from '../shared/dates';
 export type { Span } from '../shared/dates';
 
@@ -125,9 +128,12 @@ export function normalizeEmail(value: unknown): string {
 }
 
 /** Bodies are tiny; refuse anything that isn't, before parsing it. */
-export async function readJson(request: Request): Promise<Record<string, unknown>> {
+export async function readJson(
+  request: Request,
+  maxBytes = 8_192,
+): Promise<Record<string, unknown>> {
   const length = Number(request.headers.get('content-length') ?? '0');
-  if (length > 8_192) throw badRequest('body too large');
+  if (length > maxBytes) throw badRequest('body too large');
   let parsed: unknown;
   try {
     parsed = await request.json();
