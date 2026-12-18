@@ -179,6 +179,52 @@ anything.
   resolved through the real UTC offset for each date so the 24h expiry does not
   drift across a DST change. Change that one constant for a trip elsewhere.
 
+## Email
+
+The app emails the host and guests when something moves, and nudges whoever
+is holding things up. It is off until you give it a way to send; until then it
+logs what it would have sent and everything else works as before.
+
+**Who hears what.** Nobody is emailed about something they just did.
+
+| When | Host hears | Guest hears |
+| --- | --- | --- |
+| A guest opens the link for the first time | "Ana opened your link" | their personal link, to keep |
+| A guest puts in times | what they picked, and what to do (lock in / pick a day) | — |
+| Two guests want the same slot | "bidding war", with a link to the offers | the other guest: "someone else wants your slot" |
+| A counter-offer lands | — | everyone else on that slot |
+| Host picks a day / locks in / releases / awards / groups | — | what changed and what to do next |
+| Guest locks in or lets go | "your turn" or "it's free again" | — |
+| Both sides locked in | "it's on" | "it's on" |
+| Soft hold is 72h old or 72h away, not locked in | if the host has not locked it | if the guest has not locked it |
+| Host picked a day, no time after 48h | — | "what time?" (once) |
+| Hold lapses at the 24h mark | yes | yes |
+| 9am New York time, if anything waits on the host | a to-do digest | — |
+
+**Turning it on (Resend, free: 100 emails a day).**
+
+1. Sign up at [resend.com](https://resend.com) and create an API key.
+2. In Cloudflare: your Worker → **Settings → Variables and Secrets → Add** →
+   type **Secret**, name `RESEND_API_KEY`, paste the key.
+3. In `wrangler.toml`, set `APP_URL` to your live address (the
+   `workers.dev` URL or your own domain). Commit; it redeploys.
+4. In the app, open **Trip settings** and add your email.
+
+Until you verify a domain in Resend, it only delivers to the email you signed
+up with, from `onboarding@resend.dev` — fine for testing with your own
+inbox, but guests will not get anything. To email guests, add your domain in
+Resend (**Domains → Add**, then paste the DNS records it shows into wherever
+the domain's DNS lives), and set `MAIL_FROM` in `wrangler.toml` to an address
+on it, e.g. `She's Back in NYC <hello@yourdomain.com>`.
+
+**Or Cloudflare Email Service** if you are on the Workers Paid plan: uncomment
+the `[[send_email]]` block in `wrangler.toml`, onboard your domain under
+**Email Service**, and set `MAIL_FROM`. If both are set, Cloudflare wins.
+
+**Opting out.** Every guest email has a "stop these emails" link (and mail
+apps show a one-click unsubscribe). Their plan and link keep working. The host
+stops their own emails by clearing the email in Trip settings.
+
 ## Housekeeping as the host
 
 **Trip settings** (`/t/<host token>/settings`) is where you change the dates,
@@ -192,10 +238,7 @@ at the bottom, behind a confirmation.
 
 ## Not built yet
 
-- **Email or push notifications.** The 72h nudge appears in-app when a guest
-  reopens their link; the hourly job stamps `nudged_at`, which is where a
-  sender would hook in (Resend's free tier does 100 a day). Right now you
-  chase people yourself.
+- **Push notifications.** Email is in (see "Email" above); phone push is not.
 - **Live updates.** Screens load fresh data on navigation, but do not update
   while you watch them. Refresh to see a new bid.
 - **Deleting a whole trip.** You can empty it of guests, not remove it.

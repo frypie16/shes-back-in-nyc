@@ -13,6 +13,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 export function TripCreation() {
   const [title, setTitle] = useState('');
   const [hostName, setHostName] = useState('');
+  const [hostEmail, setHostEmail] = useState('');
   const [headline, setHeadline] = useState("SHE'S BACK.");
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState(() => addDays(today(), 10));
@@ -35,6 +36,7 @@ export function TripCreation() {
         startDate,
         endDate,
         busyBlocks: blocks,
+        hostEmail: hostEmail.trim() || null,
       });
       rememberHostTrip(result.hostToken, title);
       navigate(`/t/${result.hostToken}`);
@@ -78,6 +80,20 @@ export function TripCreation() {
           onChange={(e) => setHostName(e.target.value)}
           autoComplete="name"
           required
+        />
+
+        <label className="tag" htmlFor="host-email">
+          your email (optional)
+        </label>
+        <input
+          id="host-email"
+          className="field"
+          type="email"
+          placeholder="for updates and nudges — never shown to guests"
+          value={hostEmail}
+          maxLength={200}
+          onChange={(e) => setHostEmail(e.target.value)}
+          autoComplete="email"
         />
 
         <label className="tag" htmlFor="headline">
