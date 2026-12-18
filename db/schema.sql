@@ -19,7 +19,11 @@ CREATE TABLE IF NOT EXISTS trips (
     headline     TEXT NOT NULL DEFAULT 'SHE''S BACK.',
     start_date   TEXT NOT NULL,          -- yyyy-mm-dd
     end_date     TEXT NOT NULL,
-    created_at   TEXT NOT NULL
+    created_at   TEXT NOT NULL,
+    -- Where the host's update emails go; null means no emails for the host.
+    host_email   TEXT,
+    -- yyyy-mm-dd (trip time zone) of the last morning digest, so it goes once a day.
+    host_digest_on TEXT
   );
 
 CREATE TABLE IF NOT EXISTS busy_blocks (
@@ -43,6 +47,8 @@ CREATE TABLE IF NOT EXISTS guests (
     email        TEXT NOT NULL,
     relationship TEXT NOT NULL,
     created_at   TEXT NOT NULL,
+    -- 1 once a guest has clicked "stop emailing me".
+    email_opt_out INTEGER NOT NULL DEFAULT 0,
     -- One guest per email per trip, so reopening the link recognizes them
     -- instead of creating a duplicate. Stored lowercased.
     UNIQUE (trip_id, email)
@@ -102,3 +108,9 @@ ALTER TABLE busy_blocks ADD COLUMN end_time TEXT;
 ALTER TABLE busy_blocks ADD COLUMN weekdays TEXT NOT NULL DEFAULT '';
 
 ALTER TABLE threads ADD COLUMN candidate_dates TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE trips ADD COLUMN host_email TEXT;
+
+ALTER TABLE trips ADD COLUMN host_digest_on TEXT;
+
+ALTER TABLE guests ADD COLUMN email_opt_out INTEGER NOT NULL DEFAULT 0;

@@ -91,6 +91,9 @@ function Landing({ inviteToken, trip }: { inviteToken: string; trip: TripSummary
           maxLength={200}
           required
         />
+        <p className="sub" style={{ marginTop: -4, fontSize: 13 }}>
+          so this link knows you next time, and so you hear when your plan moves. one-click to stop.
+        </p>
 
         <div className="tag">we are</div>
         <div className="pills">
