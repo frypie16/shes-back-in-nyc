@@ -146,6 +146,7 @@ interface Ctx {
 }
 
 async function createTrip({ env, request }: Ctx): Promise<Response> {
+  await requirePasscode(env, request);
   const body = await readJson(request);
   const title = str(body.title, 'trip name', 80);
   const hostName = str(body.hostName, 'your name', 60);
@@ -208,11 +209,12 @@ function sameSecret(a: string, b: string): boolean {
 }
 
 /**
- * Every trip in the database, for the host's home page. Host links are the
- * only credential in this app, so the list is gated behind HOST_PASSCODE:
- * without it, anyone opening the home page could take over every trip.
+ * The host passcode guards everything only the host does from the home page:
+ * making trips, listing them, deleting them. Host links stay the credential
+ * for a single trip; the passcode is the credential for the app itself. It
+ * travels in a header, URI-encoded so any characters survive.
  */
-async function listMyTrips({ env, request }: Ctx): Promise<Response> {
+async function requirePasscode(env: Env, request: Request): Promise<void> {
   const expected = env.HOST_PASSCODE?.trim();
   if (!expected) {
     throw new HttpError(
@@ -220,13 +222,22 @@ async function listMyTrips({ env, request }: Ctx): Promise<Response> {
       'no host passcode is set yet — add HOST_PASSCODE in the Cloudflare dashboard',
     );
   }
-  const body = await readJson(request);
-  const given = typeof body.passcode === 'string' ? body.passcode.trim() : '';
+  let given = '';
+  try {
+    given = decodeURIComponent(request.headers.get('x-host-passcode') ?? '').trim();
+  } catch {
+    // A mangled header counts as a wrong passcode.
+  }
   if (!given || !sameSecret(given, expected)) {
     // A short pause makes guessing slow without needing any stored state.
     await new Promise((resolve) => setTimeout(resolve, 800));
     throw new HttpError(401, "that passcode isn't right");
   }
+}
+
+/** Every trip in the database, for the host's home page. */
+async function listMyTrips({ env, request }: Ctx): Promise<Response> {
+  await requirePasscode(env, request);
   const rows = await env.DB.prepare(
     'SELECT host_token, title, start_date, end_date, created_at FROM trips ORDER BY start_date DESC, created_at DESC',
   ).all<Pick<TripRow, 'host_token' | 'title' | 'start_date' | 'end_date' | 'created_at'>>();
@@ -238,6 +249,34 @@ async function listMyTrips({ env, request }: Ctx): Promise<Response> {
       endDate: r.end_date,
     })),
   });
+}
+
+/**
+ * Delete a trip and everything under it: guests, plans, bids, calendars. Gone
+ * for good, so every guest link for it stops working too.
+ */
+async function deleteTrip({ env, request, params }: Ctx): Promise<Response> {
+  await requirePasscode(env, request);
+  const trip = await tripByHostToken(env, params[0]);
+  if (!trip) throw notFound('that trip is already gone');
+  // Children first, in an order that is safe whether or not the database
+  // enforces its ON DELETE CASCADE rules.
+  await env.DB.batch(
+    [
+      'event_joins',
+      'bids',
+      'slot_awards',
+      'threads',
+      'host_events',
+      'calendar_choices',
+      'calendar_sources',
+      'guests',
+      'busy_blocks',
+    ]
+      .map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE trip_id = ?`).bind(trip.id))
+      .concat(env.DB.prepare('DELETE FROM trips WHERE id = ?').bind(trip.id)),
+  );
+  return json({ deleted: true });
 }
 
 async function getInvite({ env, params }: Ctx): Promise<Response> {
@@ -957,7 +996,8 @@ const ID = '([a-z0-9_]{4,40})';
 
 const routes: { method: string; pattern: RegExp; handler: (ctx: Ctx) => Promise<Response> }[] = [
   { method: 'POST', pattern: /^\/api\/trips$/, handler: createTrip },
-  { method: 'POST', pattern: /^\/api\/my-trips$/, handler: listMyTrips },
+  { method: 'GET', pattern: /^\/api\/my-trips$/, handler: listMyTrips },
+  { method: 'DELETE', pattern: new RegExp(`^/api/my-trips/${TOKEN}$`), handler: deleteTrip },
   { method: 'GET', pattern: new RegExp(`^/api/invite/${TOKEN}$`), handler: getInvite },
   { method: 'POST', pattern: new RegExp(`^/api/invite/${TOKEN}/identify$`), handler: identify },
   { method: 'GET', pattern: new RegExp(`^/api/guest/${TOKEN}$`), handler: getGuest },

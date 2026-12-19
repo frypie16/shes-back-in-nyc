@@ -22,12 +22,21 @@ export class ApiFailure extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  passcode?: string,
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
       method,
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      headers: {
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        // URI-encoded: header values must be plain ASCII.
+        ...(passcode === undefined ? {} : { 'x-host-passcode': encodeURIComponent(passcode) }),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -53,11 +62,15 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export const api = {
-  createTrip: (body: CreateTripBody) => call<CreateTripResult>('POST', '/api/trips', body),
+  createTrip: (body: CreateTripBody, passcode: string) =>
+    call<CreateTripResult>('POST', '/api/trips', body, passcode),
 
-  /** Every trip in the database; needs the HOST_PASSCODE secret. */
-  myTrips: (passcode: string) =>
-    call<{ trips: MyTrip[] }>('POST', '/api/my-trips', { passcode }),
+  /** Every trip in the database. Also how the home page checks a passcode. */
+  myTrips: (passcode: string) => call<{ trips: MyTrip[] }>('GET', '/api/my-trips', undefined, passcode),
+
+  /** Delete a trip and all of its guests and plans, for good. */
+  deleteTrip: (hostToken: string, passcode: string) =>
+    call<{ deleted: boolean }>('DELETE', `/api/my-trips/${hostToken}`, undefined, passcode),
 
   getInvite: (inviteToken: string) =>
     call<{ trip: TripSummary }>('GET', `/api/invite/${inviteToken}`),

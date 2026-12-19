@@ -108,12 +108,17 @@ the list of trips a browser remembers (and each guest's saved identity) is kept
 per address. Set a host passcode (below) so the home page can list every trip
 on any domain or device.
 
-**5. Set a host passcode (optional, recommended).** In the Worker's
-**Settings → Variables and Secrets**, add a secret named `HOST_PASSCODE` with a
-long passphrase only you know. The home page then has a *show all my trips*
-button: enter the passcode once per device and every trip in the database is
-listed there, upcoming first, then past trips. Without the secret, the home
-page lists only trips this browser created or opened.
+**5. Set a host passcode.** In the Worker's **Settings → Variables and
+Secrets**, add a **Secret** (not plain text, which a redeploy wipes) named
+`HOST_PASSCODE` with a long passphrase only you know. The home page is locked
+behind it: nobody can see your trips or create new ones without it, and the
+server enforces that, not just the page. Enter it once per device; *lock this
+device* at the bottom of the home page signs a device out. With no passcode
+set, the home page stays locked for everyone, so set one before first use.
+
+On the home page, trips are listed upcoming first, then past, and each has a
+**delete** button (with a confirmation) that removes the trip along with its
+guests, plans, bids, and calendars. There is no undo.
 
 ### If you do have a terminal
 
