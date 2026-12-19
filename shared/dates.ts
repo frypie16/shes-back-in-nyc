@@ -38,31 +38,58 @@ const MONTHS = [
   'Dec',
 ];
 
-function tzOffsetMinutes(at: Date): number {
+const offsetFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** UTC offset in minutes of a timezone at an instant. Formatters are cached: they are slow to build. */
+export function tzOffsetMinutes(at: Date, tz: string = TRIP_TZ): number {
   try {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: TRIP_TZ,
-      timeZoneName: 'longOffset',
-    }).formatToParts(at);
-    const name = parts.find((p) => p.type === 'timeZoneName')?.value ?? '';
+    let fmt = offsetFormatters.get(tz);
+    if (!fmt) {
+      fmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'longOffset' });
+      offsetFormatters.set(tz, fmt);
+    }
+    const name = fmt.formatToParts(at).find((p) => p.type === 'timeZoneName')?.value ?? '';
+    if (name === 'GMT') return 0;
     const m = /GMT([+-])(\d{2}):(\d{2})/.exec(name);
-    if (!m) return -240;
+    if (!m) return tz === TRIP_TZ ? -240 : 0;
     return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]));
   } catch {
-    return -240; // EDT, the trip season
+    return tz === TRIP_TZ ? -240 : 0; // EDT, the trip season
   }
 }
 
-/** Wall-clock date (+ optional time, else midday) in the trip's timezone. */
-export function slotInstant(date: string, time: string | null): Date {
+/** True when the runtime knows this IANA timezone name. */
+export function isKnownTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Wall-clock date + time in any timezone, as a real instant. */
+export function zonedInstant(date: string, time: string | null, tz: string): Date {
   const [y, mo, d] = date.split('-').map(Number);
   const [hh, mi] = (time ?? '12:00').split(':').map(Number);
   const naive = Date.UTC(y, mo - 1, d, hh, mi);
   // The offset depends on the instant, which depends on the offset; two
   // passes settle every case except a time inside the DST gap itself.
   let ts = naive;
-  for (let i = 0; i < 2; i++) ts = naive - tzOffsetMinutes(new Date(ts)) * 60_000;
+  for (let i = 0; i < 2; i++) ts = naive - tzOffsetMinutes(new Date(ts), tz) * 60_000;
   return new Date(ts);
+}
+
+/** Wall-clock date (+ optional time, else midday) in the trip's timezone. */
+export function slotInstant(date: string, time: string | null): Date {
+  return zonedInstant(date, time, TRIP_TZ);
+}
+
+/** An instant as the trip city's wall clock: yyyy-mm-dd and HH:MM. */
+export function tripWallClock(at: Date): { date: string; time: string } {
+  const local = new Date(at.getTime() + tzOffsetMinutes(at, TRIP_TZ) * 60_000);
+  const iso = local.toISOString();
+  return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
 }
 
 export function hoursBetween(from: Date, to: Date): number {

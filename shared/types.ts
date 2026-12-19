@@ -121,6 +121,34 @@ export interface ContestView {
   bids: BidView[];
 }
 
+/**
+ * How much of one of the host's own calendar events guests get to see.
+ *   shown   — title, time and venue, and guests can tag along
+ *   busy    — counted as taken time, with no title, like a busy block
+ *   hidden  — ignored entirely
+ */
+export type EventVisibility = 'shown' | 'busy' | 'hidden';
+
+/** One of the host's own calendar events, as a guest sees it. */
+export interface HostEventView {
+  id: string;
+  title: string;
+  /** The venue line only, never the street address. */
+  location: string | null;
+  startDate: string;
+  /** Null for an all-day event. */
+  startTime: string | null;
+  endDate: string;
+  endTime: string | null;
+  allDay: boolean;
+  /** How many other guests are already tagging along. Names stay private. */
+  othersJoined: number;
+  /** This guest said "I'm in". A guest can join any number of events. */
+  joinedByMe: boolean;
+  /** …and the host said yes. */
+  confirmedForMe: boolean;
+}
+
 /** Everything the guest screens need, in one request. */
 export interface GuestPayload {
   trip: TripSummary;
@@ -129,6 +157,8 @@ export interface GuestPayload {
   busyDays: BusyDay[];
   /** Present only when another guest called the same exact slot. */
   contest: ContestView | null;
+  /** The host's own plans that they chose to show, soonest first. */
+  hostEvents: HostEventView[];
 }
 
 export interface HostThreadRow {
@@ -190,9 +220,63 @@ export interface CalendarDay {
   mark: DayMark;
 }
 
+/** One of the host's own calendar events, as the host manages it. */
+export interface TagAlongView {
+  guestId: string;
+  name: string;
+  /** The host said yes. */
+  confirmed: boolean;
+}
+
+export interface HostEventRow {
+  id: string;
+  uid: string;
+  /** Which of the host's calendars it came from. */
+  sourceId: string | null;
+  sourceLabel: string;
+  title: string;
+  location: string | null;
+  startDate: string;
+  startTime: string | null;
+  endDate: string;
+  endTime: string | null;
+  allDay: boolean;
+  /** Marked "show as free" in the calendar, so never counted as busy time. */
+  free: boolean;
+  visibility: EventVisibility;
+  /** Whether the host picked this, or it is following the default. */
+  chosen: boolean;
+  /** Guests tagging along, by name — the host sees who. */
+  joiners: TagAlongView[];
+}
+
+/** One of the host's connected calendars. */
+export interface CalendarSourceView {
+  id: string;
+  /** 'url' re-reads a published link every hour; 'file' is a one-off upload. */
+  kind: 'url' | 'file';
+  /** The calendar's own name, or the file name. */
+  label: string;
+  /** The published link. Only ever sent to the host link. */
+  url: string | null;
+  syncedAt: string | null;
+  error: string | null;
+  eventCount: number;
+}
+
+export interface HostCalendarSync {
+  sources: CalendarSourceView[];
+  /** What newly synced events start as. */
+  defaultVisibility: EventVisibility;
+  events: HostEventRow[];
+}
+
 export interface HostPayload {
   trip: TripSummary;
   inviteUrl: string;
+  hostCalendar: HostCalendarSync;
+  /** Guests who asked to tag along and are waiting on the host's yes. */
+  pendingTagAlongs: number;
   busyBlocks: BusyBlock[];
   calendar: CalendarDay[];
   threads: HostThreadRow[];
@@ -242,6 +326,22 @@ export interface AvailabilityBody {
   candidateDates: string[];
   planNote: string | null;
   plusOne: string | null;
+}
+
+export interface CalendarLinkBody {
+  /** A published calendar link (webcal:// or https://). */
+  url: string;
+}
+
+export interface CalendarFileBody {
+  /** The text of an exported .ics file. */
+  ics: string;
+  fileName?: string;
+}
+
+export interface EventVisibilityBody {
+  uid: string;
+  visibility: EventVisibility;
 }
 
 export interface ApiError {

@@ -4,14 +4,29 @@ import {
   type AwardRow,
   type BidRow,
   type BusyBlockRow,
+  type CalendarChoiceRow,
+  type CalendarEventRow,
+  type EventJoinRow,
   type GuestRow,
   type ThreadRow,
   type TripRow,
   findContests,
   guestPayload,
   hostPayload,
+  resolveEvents,
   tripSummary,
 } from './views';
+import {
+  type CalendarSourceRow,
+  addSource,
+  afterDatesChanged,
+  normalizeCalendarUrl,
+  removeSource,
+  replaceFile,
+  resyncDue,
+  resyncSource,
+  visibilityField,
+} from './calendar';
 import {
   type Env,
   EXPIRY_HOURS_BEFORE_SLOT,
@@ -35,6 +50,7 @@ import {
   slotInstant,
   slotKeyOf,
   str,
+  tripWallClock,
 } from './util';
 
 // ---------------------------------------------------------------------------
@@ -50,8 +66,9 @@ const tripByInviteToken = (env: Env, token: string) =>
 const guestByToken = (env: Env, token: string) =>
   env.DB.prepare('SELECT * FROM guests WHERE token = ?').bind(token).first<GuestRow>();
 
-async function tripContext(env: Env, tripId: string) {
-  const [guests, threads, blocks, bids, awards] = await Promise.all([
+async function tripContext(env: Env, trip: TripRow) {
+  const tripId = trip.id;
+  const [guests, threads, blocks, bids, awards, events, choices, sources, joins] = await Promise.all([
     env.DB.prepare('SELECT * FROM guests WHERE trip_id = ? ORDER BY created_at')
       .bind(tripId)
       .all<GuestRow>(),
@@ -63,6 +80,20 @@ async function tripContext(env: Env, tripId: string) {
       .bind(tripId)
       .all<BidRow>(),
     env.DB.prepare('SELECT * FROM slot_awards WHERE trip_id = ?').bind(tripId).all<AwardRow>(),
+    env.DB.prepare(
+      'SELECT * FROM host_events WHERE trip_id = ? ORDER BY start_date, start_time',
+    )
+      .bind(tripId)
+      .all<CalendarEventRow>(),
+    env.DB.prepare('SELECT * FROM calendar_choices WHERE trip_id = ?')
+      .bind(tripId)
+      .all<CalendarChoiceRow>(),
+    env.DB.prepare('SELECT * FROM calendar_sources WHERE trip_id = ? ORDER BY created_at')
+      .bind(tripId)
+      .all<CalendarSourceRow>(),
+    env.DB.prepare('SELECT * FROM event_joins WHERE trip_id = ? ORDER BY joined_at')
+      .bind(tripId)
+      .all<EventJoinRow>(),
   ]);
   return {
     guests: guests.results,
@@ -70,6 +101,14 @@ async function tripContext(env: Env, tripId: string) {
     blocks: blocks.results,
     bids: bids.results,
     awards: awards.results,
+    events: resolveEvents(trip, events.results, choices.results),
+    // Counted before duplicates across calendars are merged, so each
+    // calendar's count is what that calendar holds.
+    sources: sources.results.map((src) => ({
+      ...src,
+      event_count: events.results.filter((e) => e.source_id === src.id).length,
+    })),
+    joins: joins.results,
   };
 }
 
@@ -206,7 +245,7 @@ async function identify({ env, request, params }: Ctx): Promise<Response> {
 
 async function getGuest({ env, params }: Ctx): Promise<Response> {
   const { guest, trip, thread } = await requireGuest(env, params[0]);
-  const ctx = await tripContext(env, trip.id);
+  const ctx = await tripContext(env, trip);
   return json(
     guestPayload(
       trip,
@@ -217,6 +256,8 @@ async function getGuest({ env, params }: Ctx): Promise<Response> {
       ctx.bids,
       ctx.awards,
       ctx.guests,
+      ctx.events,
+      ctx.joins,
       new Date(),
     ),
   );
@@ -257,7 +298,7 @@ async function putAvailability({ env, request, params }: Ctx): Promise<Response>
 
   // Claiming a free exact slot soft-holds it straight away. If someone else
   // already holds it, both sides stay candidates and the bidding war opens.
-  const ctx = await tripContext(env, trip.id);
+  const ctx = await tripContext(env, trip);
   const others = ctx.threads.filter((t) => t.guest_id !== guest.id);
   let state: ThreadState = fidelity === 0 ? 'floated' : 'candidate';
   let softHeldAt: string | null = null;
@@ -353,7 +394,7 @@ async function placeBid({ env, request, params }: Ctx): Promise<Response> {
   if (!thread.slot_date || !thread.slot_time) throw badRequest('you have no exact slot to bid on');
   const key = slotKeyOf(thread.slot_date, thread.slot_time);
 
-  const ctx = await tripContext(env, trip.id);
+  const ctx = await tripContext(env, trip);
   const contests = findContests(ctx.threads, ctx.awards);
   const contending = contests.get(key);
   if (!contending?.some((t) => t.guest_id === guest.id)) {
@@ -370,11 +411,94 @@ async function placeBid({ env, request, params }: Ctx): Promise<Response> {
   return getGuest({ env, request, url: new URL(request.url), params });
 }
 
+/**
+ * Tag along to one of the host's own plans. This sits beside the guest's own
+ * plan rather than replacing it, so a guest can join as many of the host's
+ * events as they like. Joining is the guest's "I'm in"; the host confirms.
+ * Any number of guests can join the same event: never a bidding war.
+ */
+async function joinEvent({ env, request, params }: Ctx): Promise<Response> {
+  const { trip, guest } = await requireGuest(env, params[0]);
+  const body = await readJson(request);
+  const eventId = str(body.eventId, 'eventId', 300);
+
+  const ctx = await tripContext(env, trip);
+  const event = ctx.events.find((e) => e.id === eventId);
+  if (!event || event.visibility !== 'shown') {
+    throw notFound('that plan is not open to join any more');
+  }
+  const today = tripWallClock(new Date());
+  if (event.end_date < today.date) throw badRequest('that plan already happened');
+
+  await env.DB.prepare(
+    `INSERT INTO event_joins (trip_id, event_id, guest_id, joined_at, confirmed_at)
+     VALUES (?, ?, ?, ?, NULL)
+     ON CONFLICT (trip_id, event_id, guest_id) DO NOTHING`,
+  )
+    .bind(trip.id, event.id, guest.id, nowIso())
+    .run();
+
+  return getGuest({ env, request, url: new URL(request.url), params });
+}
+
+/** Drop out of one tag-along. The guest's own plan is untouched. */
+async function leaveEvent({ env, request, params }: Ctx): Promise<Response> {
+  const { trip, guest } = await requireGuest(env, params[0]);
+  const body = await readJson(request);
+  const eventId = str(body.eventId, 'eventId', 300);
+  await env.DB.prepare(
+    'DELETE FROM event_joins WHERE trip_id = ? AND event_id = ? AND guest_id = ?',
+  )
+    .bind(trip.id, eventId, guest.id)
+    .run();
+  return getGuest({ env, request, url: new URL(request.url), params });
+}
+
+/** The host says yes to a tag-along. */
+async function confirmTagAlong({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const body = await readJson(request);
+  const eventId = str(body.eventId, 'eventId', 300);
+  const guestId = str(body.guestId, 'guestId', 60);
+  await env.DB.prepare(
+    `UPDATE event_joins SET confirmed_at = COALESCE(confirmed_at, ?)
+      WHERE trip_id = ? AND event_id = ? AND guest_id = ?`,
+  )
+    .bind(nowIso(), trip.id, eventId, guestId)
+    .run();
+  return getHost({ env, request, url, params });
+}
+
+/** The host takes someone off a plan (or says no to a request). */
+async function removeTagAlong({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const body = await readJson(request);
+  const eventId = str(body.eventId, 'eventId', 300);
+  const guestId = str(body.guestId, 'guestId', 60);
+  await env.DB.prepare(
+    'DELETE FROM event_joins WHERE trip_id = ? AND event_id = ? AND guest_id = ?',
+  )
+    .bind(trip.id, eventId, guestId)
+    .run();
+  return getHost({ env, request, url, params });
+}
+
 async function getHost({ env, params, url }: Ctx): Promise<Response> {
   const trip = await requireHost(env, params[0]);
-  const ctx = await tripContext(env, trip.id);
+  const ctx = await tripContext(env, trip);
   return json(
-    hostPayload(trip, ctx.guests, ctx.threads, ctx.blocks, ctx.bids, ctx.awards, url.origin),
+    hostPayload(
+      trip,
+      ctx.guests,
+      ctx.threads,
+      ctx.blocks,
+      ctx.bids,
+      ctx.awards,
+      ctx.events,
+      ctx.sources,
+      ctx.joins,
+      url.origin,
+    ),
   );
 }
 
@@ -463,7 +587,7 @@ async function awardSlot({ env, request, params, url }: Ctx): Promise<Response> 
   const slotKey = str(body.slotKey, 'slotKey', 40);
   const winnerId = str(body.guestId, 'guestId', 60);
 
-  const ctx = await tripContext(env, trip.id);
+  const ctx = await tripContext(env, trip);
   const contending = findContests(ctx.threads, ctx.awards).get(slotKey);
   if (!contending) throw badRequest('that slot is not contested');
   const winner = contending.find((t) => t.guest_id === winnerId);
@@ -556,8 +680,110 @@ async function updateTrip({ env, request, params, url }: Ctx): Promise<Response>
     .bind(title, hostName, headline, startDate, endDate, trip.id)
     .run();
 
+  // New dates mean a different slice of each calendar.
+  if (startDate !== trip.start_date || endDate !== trip.end_date) {
+    await afterDatesChanged(env, { ...trip, start_date: startDate, end_date: endDate });
+  }
+
   return getHost({ env, request, url, params });
 }
+
+// --- the host's own calendar -----------------------------------------------
+
+async function requireSource(env: Env, trip: TripRow, id: string): Promise<CalendarSourceRow> {
+  const source = await env.DB.prepare('SELECT * FROM calendar_sources WHERE id = ? AND trip_id = ?')
+    .bind(id, trip.id)
+    .first<CalendarSourceRow>();
+  if (!source) throw notFound('no such calendar');
+  return source;
+}
+
+/** Connect another published calendar link. */
+async function addCalendarLink({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const body = await readJson(request);
+  await addSource(env, trip, { kind: 'url', url: normalizeCalendarUrl(body.url) });
+  return getHost({ env, request, url, params });
+}
+
+/** A one-off .ics upload, for a calendar the host would rather not publish. */
+async function readIcsBody(request: Request): Promise<{ ics: string; fileName: string | null }> {
+  const body = await readJson(request, 5_500_000);
+  if (typeof body.ics !== 'string' || !body.ics.trim()) throw badRequest('pick an .ics file');
+  if (body.ics.length > 5_000_000) throw badRequest('that calendar is too big to read');
+  const fileName =
+    typeof body.fileName === 'string' && body.fileName.trim() ? body.fileName.trim() : null;
+  return { ics: body.ics, fileName };
+}
+
+async function addCalendarFile({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const { ics, fileName } = await readIcsBody(request);
+  await addSource(env, trip, { kind: 'file', text: ics, fileName });
+  return getHost({ env, request, url, params });
+}
+
+async function replaceCalendarFile({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const source = await requireSource(env, trip, params[1]);
+  const { ics } = await readIcsBody(request);
+  await replaceFile(env, trip, source, ics);
+  return getHost({ env, request, url, params });
+}
+
+/** Re-read one linked calendar. The app calls this once per calendar for "sync all". */
+async function syncCalendar({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const source = await requireSource(env, trip, params[1]);
+  if (source.kind !== 'url') throw badRequest('upload a fresh file to update that one');
+  await resyncSource(env, trip, source);
+  return getHost({ env, request, url, params });
+}
+
+/**
+ * Remove a calendar and its events. Per-event choices stay, in case the same
+ * calendar comes back; tag-alongs to its events stay too, and reappear if it
+ * does.
+ */
+async function deleteCalendar({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  await requireSource(env, trip, params[1]);
+  await removeSource(env, trip, params[1]);
+  return getHost({ env, request, url, params });
+}
+
+async function setEventVisibility({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const body = await readJson(request);
+  const uid = str(body.uid, 'uid', 300);
+  const visibility = visibilityField(body.visibility);
+  await env.DB.prepare(
+    `INSERT INTO calendar_choices (trip_id, uid, visibility) VALUES (?, ?, ?)
+     ON CONFLICT (trip_id, uid) DO UPDATE SET visibility = excluded.visibility`,
+  )
+    .bind(trip.id, uid, visibility)
+    .run();
+  return getHost({ env, request, url, params });
+}
+
+/**
+ * Change what events start as. With resetChoices, every per-event pick goes
+ * too, so the whole calendar follows the new default.
+ */
+async function setDefaultVisibility({ env, request, params, url }: Ctx): Promise<Response> {
+  const trip = await requireHost(env, params[0]);
+  const body = await readJson(request);
+  const visibility = visibilityField(body.defaultVisibility, 'default');
+  const statements = [
+    env.DB.prepare('UPDATE trips SET calendar_default = ? WHERE id = ?').bind(visibility, trip.id),
+  ];
+  if (body.resetChoices === true) {
+    statements.push(env.DB.prepare('DELETE FROM calendar_choices WHERE trip_id = ?').bind(trip.id));
+  }
+  await env.DB.batch(statements);
+  return getHost({ env, request, url, params });
+}
+
 
 /** Read and validate one busy block from a request body. */
 function busyBlockFrom(body: Record<string, unknown>) {
@@ -647,6 +873,10 @@ async function deleteGuest({ env, request, params, url }: Ctx): Promise<Response
       guestId,
     ),
     env.DB.prepare('DELETE FROM threads WHERE trip_id = ? AND guest_id = ?').bind(trip.id, guestId),
+    env.DB.prepare('DELETE FROM event_joins WHERE trip_id = ? AND guest_id = ?').bind(
+      trip.id,
+      guestId,
+    ),
     env.DB.prepare('DELETE FROM guests WHERE id = ? AND trip_id = ?').bind(guestId, trip.id),
   ]);
 
@@ -668,6 +898,7 @@ async function resetGuests({ env, request, params, url }: Ctx): Promise<Response
     env.DB.prepare('DELETE FROM bids WHERE trip_id = ?').bind(trip.id),
     env.DB.prepare('DELETE FROM slot_awards WHERE trip_id = ?').bind(trip.id),
     env.DB.prepare('DELETE FROM threads WHERE trip_id = ?').bind(trip.id),
+    env.DB.prepare('DELETE FROM event_joins WHERE trip_id = ?').bind(trip.id),
     env.DB.prepare('DELETE FROM guests WHERE trip_id = ?').bind(trip.id),
   ]);
 
@@ -679,6 +910,7 @@ async function resetGuests({ env, request, params, url }: Ctx): Promise<Response
 // ---------------------------------------------------------------------------
 
 const TOKEN = '([a-z0-9]{8,48})';
+const ID = '([a-z0-9_]{4,40})';
 
 const routes: { method: string; pattern: RegExp; handler: (ctx: Ctx) => Promise<Response> }[] = [
   { method: 'POST', pattern: /^\/api\/trips$/, handler: createTrip },
@@ -693,6 +925,8 @@ const routes: { method: string; pattern: RegExp; handler: (ctx: Ctx) => Promise<
   { method: 'POST', pattern: new RegExp(`^/api/guest/${TOKEN}/confirm$`), handler: guestConfirm },
   { method: 'POST', pattern: new RegExp(`^/api/guest/${TOKEN}/release$`), handler: guestRelease },
   { method: 'POST', pattern: new RegExp(`^/api/guest/${TOKEN}/bid$`), handler: placeBid },
+  { method: 'POST', pattern: new RegExp(`^/api/guest/${TOKEN}/join$`), handler: joinEvent },
+  { method: 'POST', pattern: new RegExp(`^/api/guest/${TOKEN}/leave$`), handler: leaveEvent },
   { method: 'GET', pattern: new RegExp(`^/api/host/${TOKEN}$`), handler: getHost },
   { method: 'PUT', pattern: new RegExp(`^/api/host/${TOKEN}/trip$`), handler: updateTrip },
   { method: 'POST', pattern: new RegExp(`^/api/host/${TOKEN}/lock$`), handler: hostLock },
@@ -720,6 +954,51 @@ const routes: { method: string; pattern: RegExp; handler: (ctx: Ctx) => Promise<
     method: 'POST',
     pattern: new RegExp(`^/api/host/${TOKEN}/reset-guests$`),
     handler: resetGuests,
+  },
+  {
+    method: 'POST',
+    pattern: new RegExp(`^/api/host/${TOKEN}/calendars$`),
+    handler: addCalendarLink,
+  },
+  {
+    method: 'POST',
+    pattern: new RegExp(`^/api/host/${TOKEN}/calendars/file$`),
+    handler: addCalendarFile,
+  },
+  {
+    method: 'POST',
+    pattern: new RegExp(`^/api/host/${TOKEN}/calendars/${ID}/sync$`),
+    handler: syncCalendar,
+  },
+  {
+    method: 'POST',
+    pattern: new RegExp(`^/api/host/${TOKEN}/calendars/${ID}/file$`),
+    handler: replaceCalendarFile,
+  },
+  {
+    method: 'DELETE',
+    pattern: new RegExp(`^/api/host/${TOKEN}/calendars/${ID}$`),
+    handler: deleteCalendar,
+  },
+  {
+    method: 'POST',
+    pattern: new RegExp(`^/api/host/${TOKEN}/tag-alongs/confirm$`),
+    handler: confirmTagAlong,
+  },
+  {
+    method: 'POST',
+    pattern: new RegExp(`^/api/host/${TOKEN}/tag-alongs/remove$`),
+    handler: removeTagAlong,
+  },
+  {
+    method: 'PUT',
+    pattern: new RegExp(`^/api/host/${TOKEN}/calendar/visibility$`),
+    handler: setEventVisibility,
+  },
+  {
+    method: 'PUT',
+    pattern: new RegExp(`^/api/host/${TOKEN}/calendar/default$`),
+    handler: setDefaultVisibility,
   },
 ];
 
@@ -832,6 +1111,14 @@ export default {
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
     await ensureSchema(env);
     const result = await runScheduled(env);
-    console.log(`cron: released ${result.expired}, nudged ${result.nudged}`);
+    // Keep each linked calendar current. A failure is recorded on the trip,
+    // so one broken link cannot stop the rest.
+    const synced = await resyncDue(env).catch((err: unknown) => {
+      console.error('calendar sync', err);
+      return 0;
+    });
+    console.log(
+      `cron: released ${result.expired}, nudged ${result.nudged}, calendars synced ${synced}`,
+    );
   },
 };

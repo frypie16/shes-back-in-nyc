@@ -95,6 +95,54 @@ CREATE TABLE IF NOT EXISTS slot_awards (
     PRIMARY KEY (trip_id, slot_key)
   );
 
+CREATE TABLE IF NOT EXISTS calendar_sources (
+    id         TEXT PRIMARY KEY,
+    trip_id    TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    kind       TEXT NOT NULL,            -- 'url' | 'file'
+    url        TEXT,                     -- null for a file
+    label      TEXT NOT NULL,            -- the calendar's own name, if it has one
+    synced_at  TEXT,
+    error      TEXT,
+    created_at TEXT NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS idx_calendar_sources_trip ON calendar_sources(trip_id);
+
+CREATE TABLE IF NOT EXISTS host_events (
+    id         TEXT NOT NULL,            -- UID, plus the original start for a repeat
+    trip_id    TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    source_id  TEXT NOT NULL REFERENCES calendar_sources(id) ON DELETE CASCADE,
+    uid        TEXT NOT NULL,            -- what visibility is keyed on
+    title      TEXT NOT NULL,
+    location   TEXT,
+    start_date TEXT NOT NULL,            -- trip wall clock
+    start_time TEXT,                     -- null = all day
+    end_date   TEXT NOT NULL,
+    end_time   TEXT,
+    free       INTEGER NOT NULL DEFAULT 0, -- "show as free": listed, not busy
+    PRIMARY KEY (trip_id, source_id, id)
+  );
+
+CREATE INDEX IF NOT EXISTS idx_host_events_trip ON host_events(trip_id, start_date);
+
+CREATE TABLE IF NOT EXISTS calendar_choices (
+    trip_id    TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    uid        TEXT NOT NULL,
+    visibility TEXT NOT NULL,            -- 'shown' | 'busy' | 'hidden'
+    PRIMARY KEY (trip_id, uid)
+  );
+
+CREATE TABLE IF NOT EXISTS event_joins (
+    trip_id      TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    event_id     TEXT NOT NULL,          -- host_events.id
+    guest_id     TEXT NOT NULL REFERENCES guests(id) ON DELETE CASCADE,
+    joined_at    TEXT NOT NULL,
+    confirmed_at TEXT,                   -- set when the host says yes
+    PRIMARY KEY (trip_id, event_id, guest_id)
+  );
+
+CREATE INDEX IF NOT EXISTS idx_event_joins_guest ON event_joins(trip_id, guest_id);
+
 ALTER TABLE busy_blocks ADD COLUMN start_time TEXT;
 
 ALTER TABLE busy_blocks ADD COLUMN end_time TEXT;
@@ -102,3 +150,7 @@ ALTER TABLE busy_blocks ADD COLUMN end_time TEXT;
 ALTER TABLE busy_blocks ADD COLUMN weekdays TEXT NOT NULL DEFAULT '';
 
 ALTER TABLE threads ADD COLUMN candidate_dates TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE trips ADD COLUMN calendar_default TEXT NOT NULL DEFAULT 'shown';
+
+DROP TABLE IF EXISTS calendar_events;
