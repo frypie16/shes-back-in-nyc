@@ -149,7 +149,8 @@ one origin with no CORS.
 
 **There are no passwords.** Access is by unguessable link, the way a shared
 calendar invite works: a host link (`/t/…`), an invite link you share
-(`/i/…`), and a personal link each guest gets (`/g/…`). Each is 128 bits of
+(`/<trip-name>`, e.g. `/nyc-climate-week`, made from the trip's title; older
+trips also keep a random `/i/…` link), and a personal link each guest gets (`/g/…`). Each is 128 bits of
 randomness. Anyone with a link has that link's access, so treat the host link
 as private — and note that this is the reason the app needs a server at all:
 the API decides what each link may see, which is how one guest sees that
