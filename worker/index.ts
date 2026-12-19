@@ -46,9 +46,11 @@ import {
   nowIso,
   optStr,
   readJson,
+  RESERVED_SLUGS,
   relationshipField,
   slotInstant,
   slotKeyOf,
+  slugify,
   str,
   tripWallClock,
 } from './util';
@@ -60,8 +62,25 @@ import {
 const tripByHostToken = (env: Env, token: string) =>
   env.DB.prepare('SELECT * FROM trips WHERE host_token = ?').bind(token).first<TripRow>();
 
+/** An invite link is either the readable slug or the older random token. */
 const tripByInviteToken = (env: Env, token: string) =>
-  env.DB.prepare('SELECT * FROM trips WHERE invite_token = ?').bind(token).first<TripRow>();
+  env.DB.prepare('SELECT * FROM trips WHERE slug = ? OR invite_token = ?')
+    .bind(token, token)
+    .first<TripRow>();
+
+/** A free, readable link name for a trip: its title, then -2, -3… if taken. */
+async function uniqueSlug(env: Env, title: string): Promise<string> {
+  const base = slugify(title);
+  for (let n = 1; n < 200; n++) {
+    const candidate = n === 1 ? base : `${base}-${n}`;
+    if (RESERVED_SLUGS.has(candidate)) continue;
+    const taken = await env.DB.prepare('SELECT 1 FROM trips WHERE slug = ? OR invite_token = ?')
+      .bind(candidate, candidate)
+      .first();
+    if (!taken) return candidate;
+  }
+  return `${base}-${newToken().slice(0, 6)}`;
+}
 
 const guestByToken = (env: Env, token: string) =>
   env.DB.prepare('SELECT * FROM guests WHERE token = ?').bind(token).first<GuestRow>();
@@ -162,15 +181,17 @@ async function createTrip({ env, request }: Ctx): Promise<Response> {
   const trip: CreateTripResult = { hostToken: newToken(), inviteToken: newToken() };
   const tripId = newId('trip');
   const created = nowIso();
+  const slug = await uniqueSlug(env, title);
 
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO trips (id, host_token, invite_token, title, host_name, headline, start_date, end_date, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO trips (id, host_token, invite_token, slug, title, host_name, headline, start_date, end_date, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       tripId,
       trip.hostToken,
       trip.inviteToken,
+      slug,
       title,
       hostName,
       headline,
@@ -992,14 +1013,16 @@ async function resetGuests({ env, request, params, url }: Ctx): Promise<Response
 // ---------------------------------------------------------------------------
 
 const TOKEN = '([a-z0-9]{8,48})';
+/** A readable slug ("nyc-climate-week") or an older random invite token. */
+const INVITE = '([a-z0-9][a-z0-9-]{1,58})';
 const ID = '([a-z0-9_]{4,40})';
 
 const routes: { method: string; pattern: RegExp; handler: (ctx: Ctx) => Promise<Response> }[] = [
   { method: 'POST', pattern: /^\/api\/trips$/, handler: createTrip },
   { method: 'GET', pattern: /^\/api\/my-trips$/, handler: listMyTrips },
   { method: 'DELETE', pattern: new RegExp(`^/api/my-trips/${TOKEN}$`), handler: deleteTrip },
-  { method: 'GET', pattern: new RegExp(`^/api/invite/${TOKEN}$`), handler: getInvite },
-  { method: 'POST', pattern: new RegExp(`^/api/invite/${TOKEN}/identify$`), handler: identify },
+  { method: 'GET', pattern: new RegExp(`^/api/invite/${INVITE}$`), handler: getInvite },
+  { method: 'POST', pattern: new RegExp(`^/api/invite/${INVITE}/identify$`), handler: identify },
   { method: 'GET', pattern: new RegExp(`^/api/guest/${TOKEN}$`), handler: getGuest },
   {
     method: 'PUT',
@@ -1103,6 +1126,21 @@ function ensureSchema(env: Env): Promise<void> {
           await env.DB.prepare(statement).run();
         } catch (err) {
           if (!isAlreadyApplied(err)) throw err;
+        }
+      }
+      // Trips made before readable links existed get one from their title.
+      const missing = await env.DB.prepare('SELECT id, title FROM trips WHERE slug IS NULL').all<{
+        id: string;
+        title: string;
+      }>();
+      for (const row of missing.results) {
+        try {
+          const slug = await uniqueSlug(env, row.title);
+          await env.DB.prepare('UPDATE trips SET slug = ? WHERE id = ? AND slug IS NULL')
+            .bind(slug, row.id)
+            .run();
+        } catch (err) {
+          console.error('slug backfill failed', err); // retried on the next cold start
         }
       }
     })().catch((err: unknown) => {

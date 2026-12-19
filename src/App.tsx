@@ -18,6 +18,8 @@ import { HostPlans } from './screens/HostPlans';
 import { HostEvents } from './screens/HostEvents';
 
 const TOKEN = '([a-z0-9]{8,48})';
+/** A readable invite slug ("nyc-climate-week") or an older random invite token. */
+const INVITE = '([a-z0-9][a-z0-9-]{1,58})';
 
 /**
  * The route table. Guest links are /i/… before they identify and /g/… after;
@@ -28,7 +30,7 @@ const ROUTES: { pattern: RegExp; render: (params: string[]) => ReactElement }[] 
   { pattern: /^\/$/, render: () => <TripCreation /> },
   { pattern: /^\/screens\/?$/, render: () => <ScreenIndex /> },
 
-  { pattern: new RegExp(`^/i/${TOKEN}/?$`), render: ([t]) => <GuestEntry inviteToken={t} /> },
+  { pattern: new RegExp(`^/i/${INVITE}/?$`), render: ([t]) => <GuestEntry inviteToken={t} /> },
 
   {
     pattern: new RegExp(`^/g/${TOKEN}/availability/?$`),
@@ -61,6 +63,15 @@ const ROUTES: { pattern: RegExp; render: (params: string[]) => ReactElement }[] 
     render: ([t, threadId]) => <HostPlanDetail hostToken={t} threadId={threadId} />,
   },
   { pattern: new RegExp(`^/t/${TOKEN}/?$`), render: ([t]) => <HostDashboard hostToken={t} /> },
+
+  // The shared invite link is just the trip's name: /nyc-climate-week. This
+  // goes last, and skips the first segments the app already uses.
+  {
+    pattern: new RegExp(
+      `^/(?!(?:api|i|g|t|screens|assets|admin|login)(?:/|$))${INVITE}/?$`,
+    ),
+    render: ([t]) => <GuestEntry inviteToken={t} />,
+  },
 ];
 
 export function App() {

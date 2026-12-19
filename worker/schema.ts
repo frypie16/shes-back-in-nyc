@@ -14,6 +14,7 @@ export const SCHEMA: string[] = [
     id           TEXT PRIMARY KEY,
     host_token   TEXT NOT NULL UNIQUE,   -- capability URL: /t/<host_token>
     invite_token TEXT NOT NULL UNIQUE,   -- capability URL: /i/<invite_token>
+    slug         TEXT,                   -- the shared link: /<slug>, made from the title
     title        TEXT NOT NULL,
     host_name    TEXT NOT NULL,
     -- The landing page headline. Defaults to the design's copy, but it is a
@@ -176,6 +177,9 @@ export const MIGRATIONS: string[] = [
   // calendar_events held one calendar per trip in preview builds only; it was
   // replaced by host_events, which holds several.
   `DROP TABLE IF EXISTS calendar_events`,
+  // The readable invite link, /<slug>. Older trips are given one on first load.
+  `ALTER TABLE trips ADD COLUMN slug TEXT`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_trips_slug ON trips(slug)`,
 ];
 
 /** True when a failed migration just means the column is already there. */

@@ -48,6 +48,7 @@ export interface TripRow {
   id: string;
   host_token: string;
   invite_token: string;
+  slug: string | null;
   title: string;
   host_name: string;
   headline: string;
@@ -693,7 +694,7 @@ export function hostPayload(
 
   return {
     trip: tripSummary(trip),
-    inviteUrl: `${origin}/i/${trip.invite_token}`,
+    inviteUrl: trip.slug ? `${origin}/${trip.slug}` : `${origin}/i/${trip.invite_token}`,
     hostCalendar,
     pendingTagAlongs,
     busyBlocks,

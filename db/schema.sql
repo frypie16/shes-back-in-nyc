@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS trips (
     id           TEXT PRIMARY KEY,
     host_token   TEXT NOT NULL UNIQUE,   -- capability URL: /t/<host_token>
     invite_token TEXT NOT NULL UNIQUE,   -- capability URL: /i/<invite_token>
+    slug         TEXT,                   -- the shared link: /<slug>, made from the title
     title        TEXT NOT NULL,
     host_name    TEXT NOT NULL,
     -- The landing page headline. Defaults to the design's copy, but it is a
@@ -154,3 +155,7 @@ ALTER TABLE threads ADD COLUMN candidate_dates TEXT NOT NULL DEFAULT '';
 ALTER TABLE trips ADD COLUMN calendar_default TEXT NOT NULL DEFAULT 'shown';
 
 DROP TABLE IF EXISTS calendar_events;
+
+ALTER TABLE trips ADD COLUMN slug TEXT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_trips_slug ON trips(slug);

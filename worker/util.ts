@@ -150,3 +150,19 @@ export async function readJson(
   }
   return parsed as Record<string, unknown>;
 }
+
+/** First path segments the app already uses, so a trip can never take them. */
+export const RESERVED_SLUGS = new Set(['api', 'i', 'g', 't', 'screens', 'assets', 'admin', 'login']);
+
+/** "NYC — Climate Week hackathon" → "nyc-climate-week-hackathon". */
+export function slugify(title: string): string {
+  const base = title
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '');
+  return base.length >= 2 ? base : 'trip';
+}
