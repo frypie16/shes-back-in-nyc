@@ -4,6 +4,11 @@ import { isDate } from '../shared/dates';
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  /**
+   * Optional secret, set in the Cloudflare dashboard. With it set, the home
+   * page can list every trip in the database for whoever knows it.
+   */
+  HOST_PASSCODE?: string;
 }
 
 // Date helpers and the trip timing rules live in shared/ so the frontend uses

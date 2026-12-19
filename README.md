@@ -102,6 +102,19 @@ through GitHub's web editor.
 buy the domain itself. The `workers.dev` URL is free forever and works fine for
 sending to friends.
 
+Links are built from whatever address the page was opened on, so a custom
+domain needs no code change. One thing does not carry over between addresses:
+the list of trips a browser remembers (and each guest's saved identity) is kept
+per address. Set a host passcode (below) so the home page can list every trip
+on any domain or device.
+
+**5. Set a host passcode (optional, recommended).** In the Worker's
+**Settings → Variables and Secrets**, add a secret named `HOST_PASSCODE` with a
+long passphrase only you know. The home page then has a *show all my trips*
+button: enter the passcode once per device and every trip in the database is
+listed there, upcoming first, then past trips. Without the secret, the home
+page lists only trips this browser created or opened.
+
 ### If you do have a terminal
 
 ```bash

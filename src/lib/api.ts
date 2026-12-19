@@ -8,6 +8,7 @@ import type {
   HostPayload,
   IdentifyBody,
   IdentifyResult,
+  MyTrip,
   TripSummary,
   UpdateTripBody,
 } from '../../shared/types';
@@ -53,6 +54,10 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const api = {
   createTrip: (body: CreateTripBody) => call<CreateTripResult>('POST', '/api/trips', body),
+
+  /** Every trip in the database; needs the HOST_PASSCODE secret. */
+  myTrips: (passcode: string) =>
+    call<{ trips: MyTrip[] }>('POST', '/api/my-trips', { passcode }),
 
   getInvite: (inviteToken: string) =>
     call<{ trip: TripSummary }>('GET', `/api/invite/${inviteToken}`),

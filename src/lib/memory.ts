@@ -57,3 +57,30 @@ export function rememberHostTrip(hostToken: string, title: string): void {
 export function recallHostTrips(): { hostToken: string; title: string }[] {
   return Object.entries(read(HOST_KEY)).map(([hostToken, title]) => ({ hostToken, title }));
 }
+
+const PASSCODE_KEY = 'sbnyc.hostPasscode';
+
+/** The host passcode, kept so the home page can list every trip on each visit. */
+export function recallPasscode(): string | null {
+  try {
+    return localStorage.getItem(PASSCODE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function rememberPasscode(passcode: string): void {
+  try {
+    localStorage.setItem(PASSCODE_KEY, passcode);
+  } catch {
+    // Private window: the passcode is asked for again next visit.
+  }
+}
+
+export function forgetPasscode(): void {
+  try {
+    localStorage.removeItem(PASSCODE_KEY);
+  } catch {
+    // nothing to forget
+  }
+}

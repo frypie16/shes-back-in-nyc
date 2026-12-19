@@ -197,6 +197,49 @@ async function createTrip({ env, request }: Ctx): Promise<Response> {
   return json(trip, 201);
 }
 
+/** Compare two strings without leaking how much of them matched. */
+function sameSecret(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const x = enc.encode(a);
+  const y = enc.encode(b);
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return diff === 0;
+}
+
+/**
+ * Every trip in the database, for the host's home page. Host links are the
+ * only credential in this app, so the list is gated behind HOST_PASSCODE:
+ * without it, anyone opening the home page could take over every trip.
+ */
+async function listMyTrips({ env, request }: Ctx): Promise<Response> {
+  const expected = env.HOST_PASSCODE?.trim();
+  if (!expected) {
+    throw new HttpError(
+      503,
+      'no host passcode is set yet — add HOST_PASSCODE in the Cloudflare dashboard',
+    );
+  }
+  const body = await readJson(request);
+  const given = typeof body.passcode === 'string' ? body.passcode.trim() : '';
+  if (!given || !sameSecret(given, expected)) {
+    // A short pause makes guessing slow without needing any stored state.
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    throw new HttpError(401, "that passcode isn't right");
+  }
+  const rows = await env.DB.prepare(
+    'SELECT host_token, title, start_date, end_date, created_at FROM trips ORDER BY start_date DESC, created_at DESC',
+  ).all<Pick<TripRow, 'host_token' | 'title' | 'start_date' | 'end_date' | 'created_at'>>();
+  return json({
+    trips: rows.results.map((r) => ({
+      hostToken: r.host_token,
+      title: r.title,
+      startDate: r.start_date,
+      endDate: r.end_date,
+    })),
+  });
+}
+
 async function getInvite({ env, params }: Ctx): Promise<Response> {
   const trip = await tripByInviteToken(env, params[0]);
   if (!trip) throw notFound('that invite link is not valid');
@@ -914,6 +957,7 @@ const ID = '([a-z0-9_]{4,40})';
 
 const routes: { method: string; pattern: RegExp; handler: (ctx: Ctx) => Promise<Response> }[] = [
   { method: 'POST', pattern: /^\/api\/trips$/, handler: createTrip },
+  { method: 'POST', pattern: /^\/api\/my-trips$/, handler: listMyTrips },
   { method: 'GET', pattern: new RegExp(`^/api/invite/${TOKEN}$`), handler: getInvite },
   { method: 'POST', pattern: new RegExp(`^/api/invite/${TOKEN}/identify$`), handler: identify },
   { method: 'GET', pattern: new RegExp(`^/api/guest/${TOKEN}$`), handler: getGuest },

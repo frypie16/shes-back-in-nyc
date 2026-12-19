@@ -2,8 +2,9 @@ import { useState } from 'react';
 import type { BusyBlock } from '../../shared/types';
 import { addDays } from '../../shared/dates';
 import { api } from '../lib/api';
-import { recallHostTrips, rememberHostTrip } from '../lib/memory';
-import { linkProps, navigate } from '../lib/router';
+import { rememberHostTrip } from '../lib/memory';
+import { navigate } from '../lib/router';
+import { TripsYouHost } from '../components/TripsYouHost';
 import { Alert, Screen } from '../components/Screen';
 import { BusyBlockForm, describeBlock } from '../components/BusyBlockForm';
 
@@ -21,7 +22,6 @@ export function TripCreation() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const existing = recallHostTrips();
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -50,6 +50,9 @@ export function TripCreation() {
         <span className="badge-host">host</span>
         <div className="scr-name">Trip creation</div>
       </div>
+      <TripsYouHost />
+      <div className="divider" />
+
       <h1 className="h1">new trip</h1>
       <p className="sub">what are we calling this one?</p>
 
@@ -154,17 +157,6 @@ export function TripCreation() {
         </button>
       </form>
 
-      {existing.length ? (
-        <>
-          <div className="divider" />
-          <div className="tag">trips you host</div>
-          {existing.map((trip) => (
-            <div className="slat" key={trip.hostToken}>
-              <a {...linkProps(`/t/${trip.hostToken}`)}>{trip.title || 'your trip'} →</a>
-            </div>
-          ))}
-        </>
-      ) : null}
     </Screen>
   );
 }
