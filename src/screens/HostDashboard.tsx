@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { HostThreadRow, ThreadState } from '../../shared/types';
 import { rangeLabel } from '../../shared/dates';
 import { api } from '../lib/api';
 import { STATE_COLOR, STATE_LABEL } from '../lib/lines';
+import { rememberHostTrip } from '../lib/memory';
 import { awardPath, copyText } from '../lib/paths';
 import { linkProps, navigate } from '../lib/router';
 import { useResource } from '../lib/useResource';
@@ -27,6 +28,12 @@ export function HostDashboard({ hostToken }: { hostToken: string }) {
   const host = useResource(() => api.getHost(hostToken), `host:${hostToken}`);
   const [copied, setCopied] = useState(false);
 
+  // Opening a host link on any device adds the trip to that device's home page.
+  const loadedTitle = host.data?.trip.title;
+  useEffect(() => {
+    if (loadedTitle !== undefined) rememberHostTrip(hostToken, loadedTitle);
+  }, [hostToken, loadedTitle]);
+
   if (host.loading) return <Loading what="loading your trip" />;
   if (!host.data) {
     return (
@@ -37,7 +44,8 @@ export function HostDashboard({ hostToken }: { hostToken: string }) {
     );
   }
 
-  const { trip, inviteUrl, calendar, threads, contests, mergeRequests } = host.data;
+  const { trip, inviteUrl, calendar, threads, contests, mergeRequests, pendingTagAlongs } =
+    host.data;
   const byState = (state: ThreadState) => threads.filter((t) => t.state === state);
 
   return (
@@ -53,6 +61,20 @@ export function HostDashboard({ hostToken }: { hostToken: string }) {
       <HostCalendar days={calendar} />
 
       {host.error ? <Alert>{host.error}</Alert> : null}
+
+      {pendingTagAlongs > 0 ? (
+        <a className="tagalong-link" {...linkProps(`/t/${hostToken}/events`)}>
+          <span>
+            <strong>
+              {pendingTagAlongs} {pendingTagAlongs === 1 ? 'person wants' : 'people want'} to tag
+              along
+            </strong>
+            <br />
+            to things in your calendar — say yes or no
+          </span>
+          <span aria-hidden="true">→</span>
+        </a>
+      ) : null}
 
       <div className="share">
         <div className="tag" style={{ marginBottom: 8 }}>
@@ -147,6 +169,13 @@ export function HostDashboard({ hostToken }: { hostToken: string }) {
           onClick={() => navigate(`/t/${hostToken}/merge`)}
         >
           all threads
+        </button>
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={() => navigate(`/t/${hostToken}/events`)}
+        >
+          your calendar
         </button>
         <button
           type="button"

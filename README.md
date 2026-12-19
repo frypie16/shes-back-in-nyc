@@ -45,6 +45,8 @@ Open http://localhost:5173. With the demo data seeded:
 | Host dashboard | `/t/devhosttoken0001`                |
 | Invite link    | `/i/devinvitetoken01`                |
 | A guest        | `/g/devguesttar0001` (Tar, mid-fight) |
+| Tag along      | `/g/devguestsam00001/plans`          |
+| Your calendars | `/t/devhosttoken0001/events`         |
 | Index of all   | `/screens`                           |
 
 The seed dates are relative to when you run it, so the demo always has a trip
@@ -100,6 +102,24 @@ through GitHub's web editor.
 buy the domain itself. The `workers.dev` URL is free forever and works fine for
 sending to friends.
 
+Links are built from whatever address the page was opened on, so a custom
+domain needs no code change. One thing does not carry over between addresses:
+the list of trips a browser remembers (and each guest's saved identity) is kept
+per address. Set a host passcode (below) so the home page can list every trip
+on any domain or device.
+
+**5. Set a host passcode.** In the Worker's **Settings → Variables and
+Secrets**, add a **Secret** (not plain text, which a redeploy wipes) named
+`HOST_PASSCODE` with a long passphrase only you know. The home page is locked
+behind it: nobody can see your trips or create new ones without it, and the
+server enforces that, not just the page. Enter it once per device; *lock this
+device* at the bottom of the home page signs a device out. With no passcode
+set, the home page stays locked for everyone, so set one before first use.
+
+On the home page, trips are listed upcoming first, then past, and each has a
+**delete** button (with a confirmation) that removes the trip along with its
+guests, plans, bids, and calendars. There is no undo.
+
 ### If you do have a terminal
 
 ```bash
@@ -129,7 +149,8 @@ one origin with no CORS.
 
 **There are no passwords.** Access is by unguessable link, the way a shared
 calendar invite works: a host link (`/t/…`), an invite link you share
-(`/i/…`), and a personal link each guest gets (`/g/…`). Each is 128 bits of
+(`/<trip-name>`, e.g. `/nyc-climate-week`, made from the trip's title; older
+trips also keep a random `/i/…` link), and a personal link each guest gets (`/g/…`). Each is 128 bits of
 randomness. Anyone with a link has that link's access, so treat the host link
 as private — and note that this is the reason the app needs a server at all:
 the API decides what each link may see, which is how one guest sees that
@@ -151,6 +172,48 @@ Each day is then reported to guests as free, partly taken, or mostly booked,
 with the taken stretches as bare times and no labels — enough to pick around
 your working day, not enough to read your diary. The threshold is 70% of an
 08:00–23:00 social day, in `shared/dates.ts`.
+
+**Your own calendars come along.** On *your calendar* (`/t/<host token>/events`)
+you connect as many calendars as you like (up to eight): Apple Calendar's
+*Public Calendar* share links, Google's secret iCal addresses, Outlook's
+published ICS, or exported `.ics` files for any you'd rather not publish. The
+Worker reads each one, keeps only the events inside the trip's dates, and
+re-reads the linked ones every hour on the same cron. An event that appears in
+two calendars, like an invite, shows once.
+
+Each event then has three settings. A choice sticks through re-syncs and
+covers every repeat of a repeating event:
+
+| Setting   | Guests see                                        |
+| --------- | ------------------------------------------------- |
+| show      | the title, time and venue, and an "i'm in" button |
+| busy only | taken time on the busy strip, no title            |
+| hide      | nothing                                           |
+
+New events start as whatever you set as the default (*show*, unless you change
+it). All-day events and events marked "show as free" are listed but never
+count as busy time, so an all-day "NYC" that spans the trip does not paint
+every day as booked.
+
+Guests find your shown plans at *what Mira's up to* (`/g/<guest token>/plans`),
+linked from the availability and plan screens. A guest can tag along to as
+many as they like, on top of their own plan, and you say yes or no to each
+(the dashboard shows how many are waiting), because not every dinner wants a
+plus-one. Any number of guests can join the same event, so it never opens a
+bidding war. A guest sees how many others are tagging along, never who; you
+see the names.
+
+Two privacy notes. Calendar links are secrets like the host link: anyone
+holding a published link can read that calendar, so links are only ever
+returned to the host link. A good setup is a calendar made for the trip, with
+the things people can join, plus your other calendars set to *busy only*. And only the title, the time and the first line of the
+location (the venue, not the street address) ever reach a guest: never notes,
+attendees or the link.
+
+The reader is `worker/icalendar.ts`: timezones, repeats (daily, weekly,
+monthly, yearly, with skipped and individually edited occurrences), and a
+cheap first pass that throws out years of history before doing any date maths,
+to stay inside the free tier's CPU budget.
 
 **The host decides, never by accident.** Tapping a plan on the dashboard opens
 it in full — who, what they said, how precise they were, who they want to
@@ -244,6 +307,12 @@ at the bottom, behind a confirmation.
 - **Deleting a whole trip.** You can empty it of guests, not remove it.
 - **Guest-facing "your note was received"** acknowledgement, and the empty
   state for a guest who opens the link before you have set your dates.
+- **Writing back to your calendar.** Reading in is live; confirmed plans
+  still go out as an `.ics` download rather than appearing in your calendar
+  by themselves.
+- **Every repeat rule.** The calendar reader skips BYSETPOS, BYWEEKNO,
+  BYYEARDAY, RDATE and hourly repeats, reading those events as their first
+  occurrence only. Personal calendars rarely use them.
 - **Recurring blocks beyond a weekday repeat** — no "first Tuesday of the
   month", and a block with a gap in it (work either side of lunch) is two
   blocks rather than one.

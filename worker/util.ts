@@ -16,6 +16,11 @@ export interface Env {
   MAIL_FROM?: string;
   /** The app's public address, for links in emails sent by the hourly job. */
   APP_URL?: string;
+  /**
+   * Optional secret, set in the Cloudflare dashboard. With it set, the home
+   * page can list every trip in the database for whoever knows it.
+   */
+  HOST_PASSCODE?: string;
 }
 
 // Date helpers and the trip timing rules live in shared/ so the frontend uses
@@ -32,6 +37,7 @@ export {
   eachDate,
   hoursBetween,
   isDate,
+  isKnownTimeZone,
   isTime,
   mergeSpans,
   slotInstant,
@@ -41,8 +47,10 @@ export {
   spansOverlap,
   toMinutes,
   toTime,
+  tripWallClock,
   weekdayIndex,
   weekdayName,
+  zonedInstant,
 } from '../shared/dates';
 export type { Span } from '../shared/dates';
 
@@ -143,9 +151,12 @@ export function optEmail(value: unknown): string | null {
 }
 
 /** Bodies are tiny; refuse anything that isn't, before parsing it. */
-export async function readJson(request: Request): Promise<Record<string, unknown>> {
+export async function readJson(
+  request: Request,
+  maxBytes = 8_192,
+): Promise<Record<string, unknown>> {
   const length = Number(request.headers.get('content-length') ?? '0');
-  if (length > 8_192) throw badRequest('body too large');
+  if (length > maxBytes) throw badRequest('body too large');
   let parsed: unknown;
   try {
     parsed = await request.json();
@@ -156,4 +167,20 @@ export async function readJson(request: Request): Promise<Record<string, unknown
     throw badRequest('expected a JSON object');
   }
   return parsed as Record<string, unknown>;
+}
+
+/** First path segments the app already uses, so a trip can never take them. */
+export const RESERVED_SLUGS = new Set(['api', 'i', 'g', 't', 'screens', 'assets', 'admin', 'login']);
+
+/** "NYC — Climate Week hackathon" → "nyc-climate-week-hackathon". */
+export function slugify(title: string): string {
+  const base = title
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '');
+  return base.length >= 2 ? base : 'trip';
 }

@@ -1,12 +1,14 @@
 import type {
   AvailabilityBody,
   BusyBlock,
+  EventVisibility,
   CreateTripBody,
   CreateTripResult,
   GuestPayload,
   HostPayload,
   IdentifyBody,
   IdentifyResult,
+  MyTrip,
   TripSummary,
   UpdateTripBody,
 } from '../../shared/types';
@@ -20,12 +22,21 @@ export class ApiFailure extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  passcode?: string,
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
       method,
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      headers: {
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        // URI-encoded: header values must be plain ASCII.
+        ...(passcode === undefined ? {} : { 'x-host-passcode': encodeURIComponent(passcode) }),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -51,7 +62,15 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export const api = {
-  createTrip: (body: CreateTripBody) => call<CreateTripResult>('POST', '/api/trips', body),
+  createTrip: (body: CreateTripBody, passcode: string) =>
+    call<CreateTripResult>('POST', '/api/trips', body, passcode),
+
+  /** Every trip in the database. Also how the home page checks a passcode. */
+  myTrips: (passcode: string) => call<{ trips: MyTrip[] }>('GET', '/api/my-trips', undefined, passcode),
+
+  /** Delete a trip and all of its guests and plans, for good. */
+  deleteTrip: (hostToken: string, passcode: string) =>
+    call<{ deleted: boolean }>('DELETE', `/api/my-trips/${hostToken}`, undefined, passcode),
 
   getInvite: (inviteToken: string) =>
     call<{ trip: TripSummary }>('GET', `/api/invite/${inviteToken}`),
@@ -72,6 +91,13 @@ export const api = {
 
   bid: (guestToken: string, text: string) =>
     call<GuestPayload>('POST', `/api/guest/${guestToken}/bid`, { text }),
+
+  /** Tag along to one of the host's own events. A guest can join several. */
+  joinEvent: (guestToken: string, eventId: string) =>
+    call<GuestPayload>('POST', `/api/guest/${guestToken}/join`, { eventId }),
+
+  leaveEvent: (guestToken: string, eventId: string) =>
+    call<GuestPayload>('POST', `/api/guest/${guestToken}/leave`, { eventId }),
 
   getHost: (hostToken: string) => call<HostPayload>('GET', `/api/host/${hostToken}`),
 
@@ -102,6 +128,43 @@ export const api = {
 
   award: (hostToken: string, slotKey: string, guestId: string) =>
     call<HostPayload>('POST', `/api/host/${hostToken}/award`, { slotKey, guestId }),
+
+  /** Connect another published calendar link. */
+  addCalendarLink: (hostToken: string, url: string) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/calendars`, { url }),
+
+  /** Add a calendar from an exported .ics file (a one-off snapshot). */
+  addCalendarFile: (hostToken: string, ics: string, fileName: string) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/calendars/file`, { ics, fileName }),
+
+  /** Re-read one linked calendar. */
+  syncCalendar: (hostToken: string, calendarId: string) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/calendars/${calendarId}/sync`, {}),
+
+  replaceCalendarFile: (hostToken: string, calendarId: string, ics: string) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/calendars/${calendarId}/file`, { ics }),
+
+  removeCalendar: (hostToken: string, calendarId: string) =>
+    call<HostPayload>('DELETE', `/api/host/${hostToken}/calendars/${calendarId}`),
+
+  confirmTagAlong: (hostToken: string, eventId: string, guestId: string) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/tag-alongs/confirm`, { eventId, guestId }),
+
+  removeTagAlong: (hostToken: string, eventId: string, guestId: string) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/tag-alongs/remove`, { eventId, guestId }),
+
+  setEventVisibility: (hostToken: string, uid: string, visibility: EventVisibility) =>
+    call<HostPayload>('PUT', `/api/host/${hostToken}/calendar/visibility`, { uid, visibility }),
+
+  setDefaultVisibility: (
+    hostToken: string,
+    defaultVisibility: EventVisibility,
+    resetChoices = false,
+  ) =>
+    call<HostPayload>('PUT', `/api/host/${hostToken}/calendar/default`, {
+      defaultVisibility,
+      resetChoices,
+    }),
 
   merge: (hostToken: string, threadIds: string[]) =>
     call<HostPayload>('POST', `/api/host/${hostToken}/merge`, { threadIds }),

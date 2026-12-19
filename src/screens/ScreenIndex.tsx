@@ -69,6 +69,14 @@ const GUEST: Entry[] = [
     path: (t) => `/g/${t}/checkin`,
     needs: 'guest',
   },
+  {
+    name: 'Tag along',
+    kind: { branch: 'host calendar' },
+    route: '/g/<guest token>/plans',
+    note: "the host's own plans, from their calendar. join one instead of picking a slot.",
+    path: (t) => `/g/${t}/plans`,
+    needs: 'guest',
+  },
 ];
 
 const HOST: Entry[] = [
@@ -110,6 +118,14 @@ const HOST: Entry[] = [
     route: '/t/<host token>/merge',
     note: 'two guests who could be one plan.',
     path: (t) => `/t/${t}/merge`,
+    needs: 'host',
+  },
+  {
+    name: 'Your calendar',
+    kind: { badge: 'host' },
+    route: '/t/<host token>/events',
+    note: 'connect your iCal, then choose what guests see: show, busy only, or hide.',
+    path: (t) => `/t/${t}/events`,
     needs: 'host',
   },
 ];
