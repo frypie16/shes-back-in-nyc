@@ -17,6 +17,7 @@ export function TripSettings({ hostToken }: { hostToken: string }) {
     headline: string;
     startDate: string;
     endDate: string;
+    hostEmail: string;
   } | null>(null);
   const [savedTrip, setSavedTrip] = useState(false);
   const [resetText, setResetText] = useState('');
@@ -34,6 +35,7 @@ export function TripSettings({ hostToken }: { hostToken: string }) {
     headline: data.trip.headline,
     startDate: data.trip.startDate,
     endDate: data.trip.endDate,
+    hostEmail: data.hostEmail ?? '',
   };
 
   const guestCount = data.threads.length;
@@ -83,6 +85,23 @@ export function TripSettings({ hostToken }: { hostToken: string }) {
           setSavedTrip(false);
         }}
       />
+      <input
+        className="field"
+        type="email"
+        aria-label="your email, for updates"
+        placeholder="your email, for updates and nudges"
+        value={form.hostEmail}
+        maxLength={200}
+        onChange={(e) => {
+          setTrip({ ...form, hostEmail: e.target.value });
+          setSavedTrip(false);
+        }}
+      />
+      {form.hostEmail && !data.emailReady ? (
+        <p className="sub" style={{ marginTop: -4 }}>
+          saved, but email isn't switched on for this app yet — see “Email” in the README.
+        </p>
+      ) : null}
       <div className="row">
         <input
           className="field"
@@ -110,7 +129,9 @@ export function TripSettings({ hostToken }: { hostToken: string }) {
         type="button"
         className="btn"
         onClick={async () => {
-          await host.run(() => api.updateTrip(hostToken, form));
+          await host.run(() =>
+            api.updateTrip(hostToken, { ...form, hostEmail: form.hostEmail.trim() || null }),
+          );
           setSavedTrip(true);
           setTrip(null);
         }}

@@ -282,6 +282,10 @@ export interface HostPayload {
   threads: HostThreadRow[];
   contests: HostContestRow[];
   mergeRequests: MergeRequestRow[];
+  /** Where update emails go. Only ever sent to the host, never to guests. */
+  hostEmail: string | null;
+  /** False until an email provider is configured on the Worker. */
+  emailReady: boolean;
 }
 
 export interface CreateTripBody {
@@ -291,6 +295,8 @@ export interface CreateTripBody {
   startDate: string;
   endDate: string;
   busyBlocks: BusyBlock[];
+  /** Optional: where to send the host updates and reminders. */
+  hostEmail?: string | null;
 }
 
 export interface CreateTripResult {
@@ -323,6 +329,8 @@ export interface UpdateTripBody {
   headline: string;
   startDate: string;
   endDate: string;
+  /** Empty or null turns the host's emails off. */
+  hostEmail?: string | null;
 }
 
 export interface AvailabilityBody {

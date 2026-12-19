@@ -5,6 +5,18 @@ export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   /**
+   * Email. Set one of these and emails start going out; set neither and the
+   * app works exactly as before, logging what it would have sent.
+   *   RESEND_API_KEY — a secret from resend.com (free: 100 emails a day)
+   *   EMAIL          — a Cloudflare Email Service send_email binding
+   */
+  RESEND_API_KEY?: string;
+  EMAIL?: { send(message: Record<string, unknown>): Promise<unknown> };
+  /** The sender, e.g. "She's Back in NYC <hello@yourdomain.com>". */
+  MAIL_FROM?: string;
+  /** The app's public address, for links in emails sent by the hourly job. */
+  APP_URL?: string;
+  /**
    * Optional secret, set in the Cloudflare dashboard. With it set, the home
    * page can list every trip in the database for whoever knows it.
    */
@@ -130,6 +142,12 @@ export function normalizeEmail(value: unknown): string {
   const email = str(value, 'email', 200).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw badRequest('that email looks off');
   return email;
+}
+
+/** An email that may be left blank; blank comes back as null. */
+export function optEmail(value: unknown): string | null {
+  if (value == null || (typeof value === 'string' && value.trim() === '')) return null;
+  return normalizeEmail(value);
 }
 
 /** Bodies are tiny; refuse anything that isn't, before parsing it. */

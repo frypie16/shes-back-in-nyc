@@ -55,6 +55,8 @@ export interface TripRow {
   start_date: string;
   end_date: string;
   created_at: string;
+  host_email: string | null;
+  host_digest_on: string | null;
   calendar_default: EventVisibility | null;
 }
 
@@ -66,6 +68,7 @@ export interface GuestRow {
   email: string;
   relationship: Relationship;
   created_at: string;
+  email_opt_out: number;
 }
 
 export interface ThreadRow {
@@ -603,7 +606,7 @@ export function hostPayload(
   sources: (CalendarSourceRow & { event_count: number })[],
   joins: EventJoinRow[],
   origin: string,
-): HostPayload {
+): Omit<HostPayload, 'hostEmail' | 'emailReady'> {
   const guestMap = new Map(guests.map((g) => [g.id, g]));
   const contests = findContests(threads, awards);
 
