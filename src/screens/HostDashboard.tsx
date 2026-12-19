@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { HostThreadRow, ThreadState } from '../../shared/types';
 import { rangeLabel } from '../../shared/dates';
 import { api } from '../lib/api';
 import { STATE_COLOR, STATE_LABEL } from '../lib/lines';
+import { rememberHostTrip } from '../lib/memory';
 import { awardPath, copyText } from '../lib/paths';
 import { linkProps, navigate } from '../lib/router';
 import { useResource } from '../lib/useResource';
@@ -26,6 +27,12 @@ const SECTIONS: ThreadState[] = [
 export function HostDashboard({ hostToken }: { hostToken: string }) {
   const host = useResource(() => api.getHost(hostToken), `host:${hostToken}`);
   const [copied, setCopied] = useState(false);
+
+  // Opening a host link on any device adds the trip to that device's home page.
+  const loadedTitle = host.data?.trip.title;
+  useEffect(() => {
+    if (loadedTitle !== undefined) rememberHostTrip(hostToken, loadedTitle);
+  }, [hostToken, loadedTitle]);
 
   if (host.loading) return <Loading what="loading your trip" />;
   if (!host.data) {

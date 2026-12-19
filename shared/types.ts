@@ -298,6 +298,14 @@ export interface CreateTripResult {
   inviteToken: string;
 }
 
+/** One row of the host's "all my trips" list on the home page. */
+export interface MyTrip {
+  hostToken: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+}
+
 export interface IdentifyBody {
   name: string;
   email: string;
