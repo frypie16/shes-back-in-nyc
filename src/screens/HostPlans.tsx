@@ -1,58 +1,41 @@
 import { useState } from 'react';
 import type { HostEventView } from '../../shared/types';
-import { dayHeading, slotLabel } from '../../shared/dates';
+import { dayHeading } from '../../shared/dates';
 import { api } from '../lib/api';
 import { byDay, eventTimeLabel } from '../lib/events';
 import { linkProps, navigate } from '../lib/router';
 import { useResource } from '../lib/useResource';
-import { Alert, Dead, Loading, Notice, Screen } from '../components/Screen';
+import { Alert, Dead, Loading, Screen } from '../components/Screen';
 
 /**
- * What the host already has planned, from their own calendar, so a guest can
- * tag along instead of carving out a separate slot. Only events the host left
- * visible show up here; busy-only ones are just taken time on the busy strip.
+ * What the host already has planned, from their own calendars, so a guest can
+ * tag along. Only events the host left visible show up; busy-only ones are
+ * just taken time on the busy strip.
  *
- * Tagging along replaces the guest's current plan. Any number of people can
- * join the same event, so nobody ends up in a bidding war over a dinner.
+ * Tag-alongs sit beside the guest's own plan, not instead of it: a guest can
+ * join as many as they like, and the host says yes to each. Any number of
+ * people can join the same event, so nobody ends up in a bidding war.
  */
 export function HostPlans({ guestToken }: { guestToken: string }) {
   const guest = useResource(() => api.getGuest(guestToken), `guest:${guestToken}`);
   const [pending, setPending] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<string | null>(null);
 
-  if (guest.loading) return <Loading what={`loading the plans`} />;
+  if (guest.loading) return <Loading what="loading the plans" />;
   if (!guest.data) {
     return <Dead title="this link doesn't work" body={guest.error ?? 'ask for a fresh one.'} />;
   }
 
-  const { trip, thread, hostEvents } = guest.data;
+  const { trip, hostEvents } = guest.data;
   const host = trip.hostName;
+  const joinedCount = hostEvents.filter((e) => e.joinedByMe).length;
 
-  // A plan already in place, that tagging along would replace.
-  const current =
-    thread.state === 'floated' || thread.state === 'released'
-      ? null
-      : thread.slotDate
-        ? slotLabel(thread.slotDate, thread.slotTime)
-        : thread.candidateDates.length
-          ? thread.candidateDates.map((d) => slotLabel(d, null)).join(' or ')
-          : null;
-
-  async function join(event: HostEventView) {
-    // Swapping out a plan that is already in place takes a second tap.
-    if (current && !thread.eventId && confirming !== event.id) {
-      setConfirming(event.id);
-      return;
-    }
+  async function toggle(event: HostEventView) {
     setPending(event.id);
-    await guest.run(() => api.joinEvent(guestToken, event.id));
-    setPending(null);
-    setConfirming(null);
-  }
-
-  async function leave() {
-    setPending('leave');
-    await guest.run(() => api.release(guestToken));
+    await guest.run(() =>
+      event.joinedByMe
+        ? api.leaveEvent(guestToken, event.id)
+        : api.joinEvent(guestToken, event.id),
+    );
     setPending(null);
   }
 
@@ -64,15 +47,11 @@ export function HostPlans({ guestToken }: { guestToken: string }) {
       </div>
       <h1 className="h1">what {host}'s up to</h1>
       <p className="sub">
-        things already in {host}'s calendar. join one and it becomes your plan — {host} still
-        confirms.
+        things already in {host}'s calendar. join as many as you like — they sit alongside your
+        own plan, and {host} says yes to each.
       </p>
 
       {guest.error ? <Alert>{guest.error}</Alert> : null}
-
-      {current && !thread.eventId ? (
-        <Notice>you have {current} on the table. tagging along swaps it for the new plan.</Notice>
-      ) : null}
 
       {hostEvents.length === 0 ? (
         <div className="empty">
@@ -86,11 +65,10 @@ export function HostPlans({ guestToken }: { guestToken: string }) {
               <EventCard
                 key={event.id}
                 event={event}
+                host={host}
                 busy={pending !== null}
-                joining={pending === event.id}
-                confirming={confirming === event.id}
-                onJoin={() => void join(event)}
-                onLeave={() => void leave()}
+                working={pending === event.id}
+                onToggle={() => void toggle(event)}
               />
             ))}
           </div>
@@ -98,7 +76,7 @@ export function HostPlans({ guestToken }: { guestToken: string }) {
       )}
 
       <button type="button" className="btn" onClick={() => navigate(`/g/${guestToken}`)}>
-        {thread.eventId ? 'see your plan →' : 'back to your plan'}
+        {joinedCount ? `done — see your plans →` : 'back to your plan'}
       </button>
       <a className="link-note" {...linkProps(`/g/${guestToken}/availability`)}>
         or pick your own time
@@ -109,18 +87,16 @@ export function HostPlans({ guestToken }: { guestToken: string }) {
 
 function EventCard({
   event,
+  host,
   busy,
-  joining,
-  confirming,
-  onJoin,
-  onLeave,
+  working,
+  onToggle,
 }: {
   event: HostEventView;
+  host: string;
   busy: boolean;
-  joining: boolean;
-  confirming: boolean;
-  onJoin: () => void;
-  onLeave: () => void;
+  working: boolean;
+  onToggle: () => void;
 }) {
   const others = event.othersJoined;
   return (
@@ -137,21 +113,15 @@ function EventCard({
       {event.joinedByMe ? (
         <div className="event-actions">
           <span className="pill line-blue on" style={{ cursor: 'default', margin: 0 }}>
-            you're tagging along ✓
+            {event.confirmedForMe ? `${host}'s in ✓` : `you're in · waiting on ${host}`}
           </span>
-          <button
-            type="button"
-            className="pill"
-            style={{ margin: 0 }}
-            disabled={busy}
-            onClick={onLeave}
-          >
-            drop out
+          <button type="button" className="pill" style={{ margin: 0 }} disabled={busy} onClick={onToggle}>
+            {working ? 'dropping…' : 'drop out'}
           </button>
         </div>
       ) : (
-        <button type="button" className="btn ghost event-join" disabled={busy} onClick={onJoin}>
-          {joining ? 'joining…' : confirming ? 'tap again to swap your plan →' : "i'm in →"}
+        <button type="button" className="btn ghost event-join" disabled={busy} onClick={onToggle}>
+          {working ? 'joining…' : "i'm in →"}
         </button>
       )}
     </div>

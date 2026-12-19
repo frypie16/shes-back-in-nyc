@@ -620,3 +620,11 @@ function exclusions(event: RawEvent): { instants: Set<number>; dates: Set<string
   }
   return { instants, dates };
 }
+
+/** The calendar's own name (X-WR-CALNAME), which Apple and Google both set. */
+export function calendarName(text: string): string | null {
+  const head = text.slice(0, Math.min(text.length, 20_000));
+  const m = /(?:^|\n)X-WR-CALNAME[^:\n]*:([^\r\n]*)/i.exec(head);
+  const name = m ? unescapeText(m[1]) : '';
+  return name ? name.slice(0, 60) : null;
+}

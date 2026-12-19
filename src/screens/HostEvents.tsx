@@ -34,7 +34,8 @@ export function HostEvents({ hostToken }: { hostToken: string }) {
   const [link, setLink] = useState('');
   const [working, setWorking] = useState<string | null>(null);
   const [showHelp, setShowHelp] = useState(false);
-  const [replacing, setReplacing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   // A problem caught before any request is made, such as a file too big.
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -44,7 +45,10 @@ export function HostEvents({ hostToken }: { hostToken: string }) {
   }
 
   const { trip, hostCalendar: cal } = host.data;
-  const connected = cal.source !== null;
+  const connected = cal.sources.length > 0;
+  const linked = cal.sources.filter((src) => src.kind === 'url');
+  const showAddForm = !connected || adding;
+  const atLimit = cal.sources.length >= 8;
 
   /** Run one change; true when it worked, so a form only clears on success. */
   async function act(label: string, action: () => Promise<HostPayload>): Promise<boolean> {
@@ -62,7 +66,8 @@ export function HostEvents({ hostToken }: { hostToken: string }) {
     }
   }
 
-  async function onFile(file: File | undefined) {
+  /** Read a picked .ics file; with a calendar id, it replaces that upload. */
+  async function onFile(file: File | undefined, replaceId?: string) {
     if (!file) return;
     if (file.size > 5_000_000) {
       host.clearError();
@@ -70,7 +75,26 @@ export function HostEvents({ hostToken }: { hostToken: string }) {
       return;
     }
     const text = await file.text();
-    if (await act('file', () => api.importCalendarFile(hostToken, text))) setReplacing(false);
+    const ok = await act(replaceId ? `file:${replaceId}` : 'file', () =>
+      replaceId
+        ? api.replaceCalendarFile(hostToken, replaceId, text)
+        : api.addCalendarFile(hostToken, text, file.name),
+    );
+    if (ok) setAdding(false);
+  }
+
+  /** One request per calendar keeps each inside the free tier's limits. */
+  async function syncAll() {
+    setWorking('sync-all');
+    setLocalError(null);
+    host.clearError();
+    try {
+      for (const src of linked) host.set(await api.syncCalendar(hostToken, src.id));
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : 'something went wrong');
+    } finally {
+      setWorking(null);
+    }
   }
 
   const counts = {
@@ -92,67 +116,99 @@ export function HostEvents({ hostToken }: { hostToken: string }) {
 
       <h1 className="h1">your own plans</h1>
       <p className="sub">
-        Bring in what's already in your calendar for {dayHeading(trip.startDate)} to{' '}
+        Bring in what's already in your calendars for {dayHeading(trip.startDate)} to{' '}
         {dayHeading(trip.endDate)}, so people can tag along to things you're doing anyway.
       </p>
 
       {localError || host.error ? <Alert>{localError ?? host.error}</Alert> : null}
 
-      {/* --- connection --- */}
-      {connected && !replacing ? (
-        <div className="share">
-          <div className="tag" style={{ marginBottom: 6 }}>
-            {cal.source === 'url' ? 'synced from your calendar link' : 'imported from a file'}
-          </div>
-          <div className="sub" style={{ marginBottom: 10 }}>
-            {cal.events.length} {cal.events.length === 1 ? 'event' : 'events'} in the trip ·{' '}
-            {cal.syncedAt ? `read ${ago(cal.syncedAt)}` : 'not read yet'}
-            {cal.source === 'url' ? ' · re-reads every hour' : ' · a snapshot, re-upload to update'}
-          </div>
-          {cal.error ? <Alert>last sync failed: {cal.error}</Alert> : null}
-          <div className="row">
-            {cal.source === 'url' ? (
+      {/* --- calendars --- */}
+      {connected ? (
+        <>
+          <div className="row" style={{ alignItems: 'baseline', justifyContent: 'space-between' }}>
+            <div className="tag">your calendars</div>
+            {linked.length > 1 ? (
               <button
                 type="button"
-                className="btn"
+                className="pill"
                 disabled={working !== null}
-                onClick={() => void act('sync', () => api.syncCalendar(hostToken))}
+                onClick={() => void syncAll()}
               >
-                {working === 'sync' ? 'syncing…' : 'sync now'}
+                {working === 'sync-all' ? 'syncing…' : 'sync all'}
               </button>
-            ) : (
-              <label className="btn" style={{ cursor: 'pointer' }}>
-                {working === 'file' ? 'reading…' : 're-upload .ics'}
-                <input
-                  type="file"
-                  accept=".ics,text/calendar"
-                  hidden
-                  onChange={(e) => void onFile(e.target.files?.[0])}
-                />
-              </label>
-            )}
-            <button
-              type="button"
-              className="btn ghost"
-              disabled={working !== null}
-              onClick={() => setReplacing(true)}
-            >
-              change
-            </button>
+            ) : null}
           </div>
-          <button
-            type="button"
-            className="pill"
-            style={{ marginTop: 12 }}
-            disabled={working !== null}
-            onClick={() => void act('disconnect', () => api.setCalendarLink(hostToken, ''))}
-          >
-            disconnect
-          </button>
-        </div>
-      ) : (
+          {cal.sources.map((src) => (
+            <div key={src.id} className="cal-source">
+              <div className="cal-source-head">
+                <div>
+                  <div className="event-title">{src.label}</div>
+                  <div className="event-where">
+                    {src.eventCount} {src.eventCount === 1 ? 'event' : 'events'} ·{' '}
+                    {src.kind === 'url'
+                      ? `link · ${src.syncedAt ? `read ${ago(src.syncedAt)}` : 'waiting to sync'} · hourly`
+                      : `uploaded file${src.syncedAt ? ` · ${ago(src.syncedAt)}` : ''}`}
+                  </div>
+                </div>
+              </div>
+              {src.error ? <Alert>last sync failed: {src.error}</Alert> : null}
+              <div className="event-actions">
+                {src.kind === 'url' ? (
+                  <button
+                    type="button"
+                    className="pill"
+                    style={{ margin: 0 }}
+                    disabled={working !== null}
+                    onClick={() => void act(`sync:${src.id}`, () => api.syncCalendar(hostToken, src.id))}
+                  >
+                    {working === `sync:${src.id}` ? 'syncing…' : 'sync now'}
+                  </button>
+                ) : (
+                  <label className="pill" style={{ margin: 0, cursor: 'pointer' }}>
+                    {working === `file:${src.id}` ? 'reading…' : 'upload newer file'}
+                    <input
+                      type="file"
+                      accept=".ics,text/calendar"
+                      hidden
+                      onChange={(e) => void onFile(e.target.files?.[0], src.id)}
+                    />
+                  </label>
+                )}
+                <button
+                  type="button"
+                  className="pill"
+                  style={{ margin: 0 }}
+                  disabled={working !== null}
+                  onClick={async () => {
+                    if (confirmRemove !== src.id) {
+                      setConfirmRemove(src.id);
+                      return;
+                    }
+                    await act(`remove:${src.id}`, () => api.removeCalendar(hostToken, src.id));
+                    setConfirmRemove(null);
+                  }}
+                >
+                  {confirmRemove === src.id ? 'tap again to remove' : 'remove'}
+                </button>
+              </div>
+            </div>
+          ))}
+          {!showAddForm && !atLimit ? (
+            <button type="button" className="btn ghost" onClick={() => setAdding(true)}>
+              + add another calendar
+            </button>
+          ) : null}
+          {atLimit ? (
+            <div className="tag">that's 8 calendars, the most one trip holds.</div>
+          ) : null}
+        </>
+      ) : null}
+
+      {showAddForm && !atLimit ? (
         <>
-          <div className="tag">connect your calendar</div>
+          <div className="tag" style={{ marginTop: connected ? 14 : 0 }}>
+            {connected ? 'add another calendar' : 'connect your calendar'}
+          </div>
           <input
             className="field"
             type="url"
@@ -172,9 +228,9 @@ export function HostEvents({ hostToken }: { hostToken: string }) {
             className="btn"
             disabled={!link.trim() || working !== null}
             onClick={async () => {
-              if (await act('link', () => api.setCalendarLink(hostToken, link.trim()))) {
+              if (await act('link', () => api.addCalendarLink(hostToken, link.trim()))) {
                 setLink('');
-                setReplacing(false);
+                setAdding(false);
               }
             }}
           >
@@ -201,13 +257,13 @@ export function HostEvents({ hostToken }: { hostToken: string }) {
           <div className="tag" style={{ marginTop: 8 }}>
             a one-off snapshot: Calendar on a Mac → File → Export. nothing gets published.
           </div>
-          {replacing ? (
-            <button type="button" className="btn ghost" onClick={() => setReplacing(false)}>
+          {connected ? (
+            <button type="button" className="btn ghost" onClick={() => setAdding(false)}>
               cancel
             </button>
           ) : null}
         </>
-      )}
+      ) : null}
 
       {/* --- per-event choices --- */}
       {connected ? (
@@ -265,10 +321,21 @@ export function HostEvents({ hostToken }: { hostToken: string }) {
                   <HostEventSlat
                     key={event.id}
                     event={event}
+                    showSource={cal.sources.length > 1}
                     disabled={working !== null}
                     onPick={(visibility) =>
                       void act(`v:${event.id}`, () =>
                         api.setEventVisibility(hostToken, event.uid, visibility),
+                      )
+                    }
+                    onConfirm={(guestId) =>
+                      void act(`c:${event.id}`, () =>
+                        api.confirmTagAlong(hostToken, event.id, guestId),
+                      )
+                    }
+                    onRemove={(guestId) =>
+                      void act(`r:${event.id}`, () =>
+                        api.removeTagAlong(hostToken, event.id, guestId),
                       )
                     }
                   />
@@ -288,24 +355,63 @@ export function HostEvents({ hostToken }: { hostToken: string }) {
 
 function HostEventSlat({
   event,
+  showSource,
   disabled,
   onPick,
+  onConfirm,
+  onRemove,
 }: {
   event: HostEventRow;
+  showSource: boolean;
   disabled: boolean;
   onPick: (visibility: EventVisibility) => void;
+  onConfirm: (guestId: string) => void;
+  onRemove: (guestId: string) => void;
 }) {
   return (
     <div className={`event-card host vis-${event.visibility}`}>
       <div className="event-time">
         {eventTimeLabel(event)}
+        {showSource ? ` · ${event.sourceLabel}` : ''}
         {event.free ? ' · marked free' : ''}
       </div>
       <div className="event-title">{event.title}</div>
       {event.location ? <div className="event-where">{event.location}</div> : null}
+
       {event.joiners.length ? (
-        <div className="event-going">tagging along: {event.joiners.join(', ')}</div>
+        <div className="joiners">
+          <div className="event-going">tagging along</div>
+          {event.joiners.map((j) => (
+            <div key={j.guestId} className="joiner">
+              <span className="joiner-name">
+                {j.name}
+                {j.confirmed ? ' ✓' : ''}
+              </span>
+              {j.confirmed ? null : (
+                <button
+                  type="button"
+                  className="pill line-blue on"
+                  style={{ margin: 0 }}
+                  disabled={disabled}
+                  onClick={() => onConfirm(j.guestId)}
+                >
+                  yes
+                </button>
+              )}
+              <button
+                type="button"
+                className="pill"
+                style={{ margin: 0 }}
+                disabled={disabled}
+                onClick={() => onRemove(j.guestId)}
+              >
+                {j.confirmed ? 'take off' : 'no'}
+              </button>
+            </div>
+          ))}
+        </div>
       ) : null}
+
       <div className="seg" role="radiogroup" aria-label={`who sees ${event.title}`}>
         {VISIBILITY.map((v) => (
           <button
@@ -324,8 +430,8 @@ function HostEventSlat({
       </div>
       {event.visibility !== 'shown' && event.joiners.length ? (
         <Notice>
-          still on {event.joiners.join(', ')}'s plan — hiding it doesn't drop them. open their
-          plan from the dashboard to change that.
+          guests can't see this one now, so nobody new can join. the people above stay on it
+          unless you take them off.
         </Notice>
       ) : null}
     </div>
@@ -337,10 +443,9 @@ function LinkHelp() {
   return (
     <div className="mini-day help">
       <p>
-        <strong>Tip first:</strong> make a calendar just for the trip (say, "NYC") and share
-        only that one. Anyone with a published link can read it, and this way your whole diary
-        stays private. Your other calendars can still mark you busy if you also add them, or
-        add busy blocks in trip settings.
+        <strong>Tip first:</strong> anyone with a published link can read that calendar. Add
+        each calendar you want here — say, one made for the trip with things people can join,
+        plus your work calendar set to "busy only" so it just blocks the time.
       </p>
       <p>
         <strong>iPhone:</strong> Calendar → Calendars → tap ⓘ next to the calendar → turn on{' '}

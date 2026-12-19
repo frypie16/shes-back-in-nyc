@@ -20,6 +20,7 @@ import type {
   ThreadView,
   TripSummary,
 } from '../shared/types';
+import type { CalendarSourceRow } from './calendar';
 import {
   BID_WINDOW_HOURS,
   EXPIRY_HOURS_BEFORE_SLOT,
@@ -53,10 +54,6 @@ export interface TripRow {
   start_date: string;
   end_date: string;
   created_at: string;
-  calendar_url: string | null;
-  calendar_source: 'url' | 'file' | null;
-  calendar_synced_at: string | null;
-  calendar_error: string | null;
   calendar_default: EventVisibility | null;
 }
 
@@ -87,8 +84,6 @@ export interface ThreadRow {
   nudged_at: string | null;
   released_reason: string | null;
   party_id: string | null;
-  /** Set when this plan is tagging along to one of the host's own events. */
-  event_id: string | null;
   updated_at: string;
 }
 
@@ -116,6 +111,7 @@ export interface BusyBlockRow {
 export interface CalendarEventRow {
   id: string;
   trip_id: string;
+  source_id: string;
   uid: string;
   title: string;
   location: string | null;
@@ -130,6 +126,15 @@ export interface CalendarChoiceRow {
   trip_id: string;
   uid: string;
   visibility: EventVisibility;
+}
+
+/** A guest tagging along to one of the host's events. */
+export interface EventJoinRow {
+  trip_id: string;
+  event_id: string;
+  guest_id: string;
+  joined_at: string;
+  confirmed_at: string | null;
 }
 
 /** An event with the host's choice for it applied. */
@@ -185,7 +190,10 @@ export function resolveEvents(
     ? trip.calendar_default
     : 'shown';
   const byUid = new Map(choices.map((c) => [c.uid, c.visibility]));
-  return events.map((e) => {
+  // The same event in two calendars is shown once.
+  const seen = new Set<string>();
+  const unique = events.filter((e) => !seen.has(e.id) && !!seen.add(e.id));
+  return unique.map((e) => {
     const picked = byUid.get(e.uid);
     return {
       ...e,
@@ -223,13 +231,8 @@ export function tripSummary(trip: TripRow): TripSummary {
 /** A thread still in play, as opposed to released. */
 const isLive = (t: ThreadRow) => t.state !== 'released';
 
-/**
- * Only an exact date + time can be contested; a shared day is a merge, not a
- * fight. Tagging along to the host's own event is never a fight either: any
- * number of people can join the same dinner.
- */
-const isExact = (t: ThreadRow) =>
-  t.fidelity === 2 && !!t.slot_date && !!t.slot_time && !t.event_id;
+/** Only an exact date + time can be contested; a shared day is a merge, not a fight. */
+const isExact = (t: ThreadRow) => t.fidelity === 2 && !!t.slot_date && !!t.slot_time;
 
 /**
  * Two or more guests holding the same exact slot, with no winner picked yet.
@@ -316,7 +319,6 @@ export function threadView(thread: ThreadRow, now: Date): ThreadView {
     candidateDates,
     planNote: thread.plan_note,
     plusOne: thread.plus_one,
-    eventId: thread.event_id ?? null,
     state: thread.state,
     guestLocked: !!thread.guest_locked_at,
     hostLocked: !!thread.host_locked_at,
@@ -390,6 +392,7 @@ export function guestPayload(
   awards: AwardRow[],
   guests: GuestRow[],
   events: ResolvedEvent[],
+  joins: EventJoinRow[],
   now: Date,
 ): GuestPayload {
   const guestMap = new Map(guests.map((g) => [g.id, g]));
@@ -415,17 +418,14 @@ export function guestPayload(
     thread: threadView(myThread, now),
     busyDays: busyDays(trip, allThreads, blocks, events),
     contest,
-    hostEvents: guestEvents(events, allThreads, me.id, now),
+    hostEvents: guestEvents(events, joins, me.id, now),
   };
 }
 
-/** Who is tagging along to each event, among plans still in play. */
-function joinersByEvent(threads: ThreadRow[]): Map<string, ThreadRow[]> {
-  const out = new Map<string, ThreadRow[]>();
-  for (const t of threads) {
-    if (!t.event_id || t.state === 'released' || t.state === 'floated') continue;
-    out.set(t.event_id, [...(out.get(t.event_id) ?? []), t]);
-  }
+/** Who is tagging along to each event. */
+function joinersByEvent(joins: EventJoinRow[]): Map<string, EventJoinRow[]> {
+  const out = new Map<string, EventJoinRow[]>();
+  for (const j of joins) out.set(j.event_id, [...(out.get(j.event_id) ?? []), j]);
   return out;
 }
 
@@ -436,12 +436,12 @@ function joinersByEvent(threads: ThreadRow[]): Map<string, ThreadRow[]> {
  */
 function guestEvents(
   events: ResolvedEvent[],
-  threads: ThreadRow[],
+  joins: EventJoinRow[],
   meId: string,
   now: Date,
 ): HostEventView[] {
   const today = tripWallClock(now);
-  const joiners = joinersByEvent(threads);
+  const joiners = joinersByEvent(joins);
   return events
     .filter((e) => e.visibility === 'shown')
     .filter((e) =>
@@ -451,6 +451,7 @@ function guestEvents(
     )
     .map((e) => {
       const going = joiners.get(e.id) ?? [];
+      const mine = going.find((j) => j.guest_id === meId);
       return {
         id: e.id,
         title: e.title,
@@ -460,8 +461,9 @@ function guestEvents(
         endDate: e.end_date,
         endTime: e.end_time,
         allDay: !e.start_time,
-        othersJoined: going.filter((t) => t.guest_id !== meId).length,
-        joinedByMe: going.some((t) => t.guest_id === meId),
+        othersJoined: going.filter((j) => j.guest_id !== meId).length,
+        joinedByMe: !!mine,
+        confirmedForMe: !!mine?.confirmed_at,
       };
     });
 }
@@ -597,6 +599,8 @@ export function hostPayload(
   bids: BidRow[],
   awards: AwardRow[],
   events: ResolvedEvent[],
+  sources: (CalendarSourceRow & { event_count: number })[],
+  joins: EventJoinRow[],
   origin: string,
 ): HostPayload {
   const guestMap = new Map(guests.map((g) => [g.id, g]));
@@ -647,10 +651,13 @@ export function hostPayload(
     weekdays: (b.weekdays ?? '').split('').map(Number).filter(Number.isFinite),
   }));
 
-  const joiners = joinersByEvent(threads);
+  const joiners = joinersByEvent(joins);
+  const sourceLabels = new Map(sources.map((src) => [src.id, src.label]));
   const eventRows: HostEventRow[] = events.map((e) => ({
     id: e.id,
     uid: e.uid,
+    sourceId: e.source_id,
+    sourceLabel: sourceLabels.get(e.source_id) ?? 'calendar',
     title: e.title,
     location: e.location,
     startDate: e.start_date,
@@ -661,21 +668,34 @@ export function hostPayload(
     free: !!e.free,
     visibility: e.visibility,
     chosen: e.chosen,
-    joiners: (joiners.get(e.id) ?? []).map((t) => guestMap.get(t.guest_id)?.name ?? 'someone'),
+    joiners: (joiners.get(e.id) ?? []).map((j) => ({
+      guestId: j.guest_id,
+      name: guestMap.get(j.guest_id)?.name ?? 'someone',
+      confirmed: !!j.confirmed_at,
+    })),
   }));
   const hostCalendar: HostCalendarSync = {
-    source: trip.calendar_source === 'url' || trip.calendar_source === 'file' ? trip.calendar_source : null,
-    url: trip.calendar_url,
-    syncedAt: trip.calendar_synced_at,
-    error: trip.calendar_error,
+    sources: sources.map((src) => ({
+      id: src.id,
+      kind: src.kind,
+      label: src.label,
+      url: src.url,
+      syncedAt: src.synced_at,
+      error: src.error,
+      eventCount: src.event_count,
+    })),
     defaultVisibility: isVisibility(trip.calendar_default) ? trip.calendar_default : 'shown',
     events: eventRows,
   };
+  // Waiting on a yes, for events that still exist.
+  const live = new Set(events.map((e) => e.id));
+  const pendingTagAlongs = joins.filter((j) => !j.confirmed_at && live.has(j.event_id)).length;
 
   return {
     trip: tripSummary(trip),
     inviteUrl: `${origin}/i/${trip.invite_token}`,
     hostCalendar,
+    pendingTagAlongs,
     busyBlocks,
     calendar: calendar(trip, threads, blocks, events, contests),
     threads: rows,

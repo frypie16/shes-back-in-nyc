@@ -159,9 +159,9 @@ export function TripSettings({ hostToken }: { hostToken: string }) {
       />
 
       <a className="link-note" {...linkProps(`/t/${hostToken}/events`)}>
-        {data.hostCalendar.source
-          ? `your calendar is connected · ${data.hostCalendar.events.length} events →`
-          : 'or bring these in from your own calendar →'}
+        {data.hostCalendar.sources.length
+          ? `${data.hostCalendar.sources.length} ${data.hostCalendar.sources.length === 1 ? 'calendar' : 'calendars'} connected · ${data.hostCalendar.events.length} events →`
+          : 'or bring these in from your own calendars →'}
       </a>
 
       {/* --- clearing out test data --- */}

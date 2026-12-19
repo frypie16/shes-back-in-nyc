@@ -501,3 +501,37 @@ label.tag {
 .mini-day.help strong {
   color: var(--ink);
 }
+
+/* One connected calendar in the host's list. */
+.cal-source {
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+.cal-source .event-actions {
+  margin-top: 8px;
+}
+
+/* Who's tagging along to an event, with the host's yes / no. */
+.joiners {
+  border-top: 1px dashed var(--rule);
+  margin-top: 10px;
+  padding-top: 4px;
+}
+.joiner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.joiner-name {
+  flex: 1;
+  font: 700 14px var(--font);
+  color: var(--ink);
+}
+
+.event-card.compact {
+  padding: 10px 12px;
+}

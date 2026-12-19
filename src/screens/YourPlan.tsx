@@ -1,4 +1,5 @@
-import { EXPIRY_HOURS_BEFORE_SLOT, slotLabel } from '../../shared/dates';
+import { EXPIRY_HOURS_BEFORE_SLOT, dayHeading, slotLabel } from '../../shared/dates';
+import { eventTimeLabel } from '../lib/events';
 import { api } from '../lib/api';
 import { buildIcs, downloadIcs } from '../lib/ics';
 import { linkProps, navigate } from '../lib/router';
@@ -17,7 +18,7 @@ export function YourPlan({ guestToken }: { guestToken: string }) {
   }
 
   const { trip, thread, busyDays, contest, hostEvents } = guest.data;
-  const joined = thread.eventId ? hostEvents.find((e) => e.id === thread.eventId) : undefined;
+  const tagAlongs = hostEvents.filter((e) => e.joinedByMe);
   // A plan can be one settled slot, or several days still on the table.
   const where = thread.slotDate
     ? slotLabel(thread.slotDate, thread.slotTime)
@@ -79,16 +80,6 @@ export function YourPlan({ guestToken }: { guestToken: string }) {
           <button type="button" className="btn" onClick={toAvailability}>
             pick a day →
           </button>
-          {hostEvents.length > 0 ? (
-            <a className="tagalong-link" {...linkProps(`/g/${guestToken}/plans`)}>
-              <span>
-                <strong>or tag along</strong>
-                <br />
-                see what {trip.hostName} already has planned
-              </span>
-              <span aria-hidden="true">→</span>
-            </a>
-          ) : null}
         </>
       ) : (
         <>
@@ -98,23 +89,6 @@ export function YourPlan({ guestToken }: { guestToken: string }) {
             {thread.planNote ? ` · ${thread.planNote}` : ''}
           </p>
 
-          {joined ? (
-            <a className="tagalong-link joined" {...linkProps(`/g/${guestToken}/plans`)}>
-              <span>
-                <strong>tagging along to {trip.hostName}'s plan</strong>
-                <br />
-                {[
-                  joined.location,
-                  joined.othersJoined
-                    ? `${joined.othersJoined} other${joined.othersJoined === 1 ? '' : 's'} going`
-                    : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ') || 'see the rest of the plans'}
-              </span>
-              <span aria-hidden="true">→</span>
-            </a>
-          ) : null}
 
           <Timeline state={thread.state} />
 
@@ -195,6 +169,36 @@ export function YourPlan({ guestToken }: { guestToken: string }) {
           </button>
         </>
       )}
+
+      {tagAlongs.length > 0 ? (
+        <>
+          <div className="divider" />
+          <div className="tag">also tagging along to</div>
+          {tagAlongs.map((event) => (
+            <div key={event.id} className="event-card joined compact">
+              <div className="event-time">
+                {dayHeading(event.startDate)} · {eventTimeLabel(event)}
+              </div>
+              <div className="event-title">{event.title}</div>
+              <div className="event-going">
+                {event.confirmedForMe
+                  ? `${trip.hostName}'s in ✓`
+                  : `waiting on ${trip.hostName} to say yes`}
+              </div>
+            </div>
+          ))}
+        </>
+      ) : null}
+      {hostEvents.length > 0 ? (
+        <a className="tagalong-link" {...linkProps(`/g/${guestToken}/plans`)}>
+          <span>
+            <strong>{tagAlongs.length ? 'tag along to more' : 'or tag along'}</strong>
+            <br />
+            see what {trip.hostName} already has planned
+          </span>
+          <span aria-hidden="true">→</span>
+        </a>
+      ) : null}
 
       <div className="divider" />
 

@@ -37,7 +37,8 @@ export function HostDashboard({ hostToken }: { hostToken: string }) {
     );
   }
 
-  const { trip, inviteUrl, calendar, threads, contests, mergeRequests } = host.data;
+  const { trip, inviteUrl, calendar, threads, contests, mergeRequests, pendingTagAlongs } =
+    host.data;
   const byState = (state: ThreadState) => threads.filter((t) => t.state === state);
 
   return (
@@ -53,6 +54,20 @@ export function HostDashboard({ hostToken }: { hostToken: string }) {
       <HostCalendar days={calendar} />
 
       {host.error ? <Alert>{host.error}</Alert> : null}
+
+      {pendingTagAlongs > 0 ? (
+        <a className="tagalong-link" {...linkProps(`/t/${hostToken}/events`)}>
+          <span>
+            <strong>
+              {pendingTagAlongs} {pendingTagAlongs === 1 ? 'person wants' : 'people want'} to tag
+              along
+            </strong>
+            <br />
+            to things in your calendar — say yes or no
+          </span>
+          <span aria-hidden="true">→</span>
+        </a>
+      ) : null}
 
       <div className="share">
         <div className="tag" style={{ marginBottom: 8 }}>

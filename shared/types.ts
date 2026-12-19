@@ -91,8 +91,6 @@ export interface ThreadView {
   candidateDates: string[];
   planNote: string | null;
   plusOne: string | null;
-  /** Set when the plan is tagging along to one of the host's own events. */
-  eventId: string | null;
   state: ThreadState;
   /** This guest has said "I'm in". */
   guestLocked: boolean;
@@ -145,8 +143,10 @@ export interface HostEventView {
   allDay: boolean;
   /** How many other guests are already tagging along. Names stay private. */
   othersJoined: number;
-  /** This guest's plan is tagging along to this event. */
+  /** This guest said "I'm in". A guest can join any number of events. */
   joinedByMe: boolean;
+  /** …and the host said yes. */
+  confirmedForMe: boolean;
 }
 
 /** Everything the guest screens need, in one request. */
@@ -221,9 +221,19 @@ export interface CalendarDay {
 }
 
 /** One of the host's own calendar events, as the host manages it. */
+export interface TagAlongView {
+  guestId: string;
+  name: string;
+  /** The host said yes. */
+  confirmed: boolean;
+}
+
 export interface HostEventRow {
   id: string;
   uid: string;
+  /** Which of the host's calendars it came from. */
+  sourceId: string | null;
+  sourceLabel: string;
   title: string;
   location: string | null;
   startDate: string;
@@ -237,16 +247,25 @@ export interface HostEventRow {
   /** Whether the host picked this, or it is following the default. */
   chosen: boolean;
   /** Guests tagging along, by name — the host sees who. */
-  joiners: string[];
+  joiners: TagAlongView[];
 }
 
-export interface HostCalendarSync {
-  /** 'url' when synced from a link, 'file' after a one-off upload. */
-  source: 'url' | 'file' | null;
+/** One of the host's connected calendars. */
+export interface CalendarSourceView {
+  id: string;
+  /** 'url' re-reads a published link every hour; 'file' is a one-off upload. */
+  kind: 'url' | 'file';
+  /** The calendar's own name, or the file name. */
+  label: string;
   /** The published link. Only ever sent to the host link. */
   url: string | null;
   syncedAt: string | null;
   error: string | null;
+  eventCount: number;
+}
+
+export interface HostCalendarSync {
+  sources: CalendarSourceView[];
   /** What newly synced events start as. */
   defaultVisibility: EventVisibility;
   events: HostEventRow[];
@@ -256,6 +275,8 @@ export interface HostPayload {
   trip: TripSummary;
   inviteUrl: string;
   hostCalendar: HostCalendarSync;
+  /** Guests who asked to tag along and are waiting on the host's yes. */
+  pendingTagAlongs: number;
   busyBlocks: BusyBlock[];
   calendar: CalendarDay[];
   threads: HostThreadRow[];
@@ -308,15 +329,14 @@ export interface AvailabilityBody {
 }
 
 export interface CalendarLinkBody {
-  /** A published calendar link (webcal:// or https://), or '' to disconnect. */
+  /** A published calendar link (webcal:// or https://). */
   url: string;
-  defaultVisibility?: EventVisibility;
 }
 
 export interface CalendarFileBody {
   /** The text of an exported .ics file. */
   ics: string;
-  defaultVisibility?: EventVisibility;
+  fileName?: string;
 }
 
 export interface EventVisibilityBody {

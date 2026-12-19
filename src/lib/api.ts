@@ -74,9 +74,12 @@ export const api = {
   bid: (guestToken: string, text: string) =>
     call<GuestPayload>('POST', `/api/guest/${guestToken}/bid`, { text }),
 
-  /** Tag along to one of the host's own events. */
+  /** Tag along to one of the host's own events. A guest can join several. */
   joinEvent: (guestToken: string, eventId: string) =>
     call<GuestPayload>('POST', `/api/guest/${guestToken}/join`, { eventId }),
+
+  leaveEvent: (guestToken: string, eventId: string) =>
+    call<GuestPayload>('POST', `/api/guest/${guestToken}/leave`, { eventId }),
 
   getHost: (hostToken: string) => call<HostPayload>('GET', `/api/host/${hostToken}`),
 
@@ -108,15 +111,29 @@ export const api = {
   award: (hostToken: string, slotKey: string, guestId: string) =>
     call<HostPayload>('POST', `/api/host/${hostToken}/award`, { slotKey, guestId }),
 
-  /** Connect a published calendar link; an empty url disconnects. */
-  setCalendarLink: (hostToken: string, url: string, defaultVisibility?: EventVisibility) =>
-    call<HostPayload>('PUT', `/api/host/${hostToken}/calendar`, { url, defaultVisibility }),
+  /** Connect another published calendar link. */
+  addCalendarLink: (hostToken: string, url: string) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/calendars`, { url }),
 
-  syncCalendar: (hostToken: string) =>
-    call<HostPayload>('POST', `/api/host/${hostToken}/calendar/sync`, {}),
+  /** Add a calendar from an exported .ics file (a one-off snapshot). */
+  addCalendarFile: (hostToken: string, ics: string, fileName: string) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/calendars/file`, { ics, fileName }),
 
-  importCalendarFile: (hostToken: string, ics: string) =>
-    call<HostPayload>('POST', `/api/host/${hostToken}/calendar/file`, { ics }),
+  /** Re-read one linked calendar. */
+  syncCalendar: (hostToken: string, calendarId: string) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/calendars/${calendarId}/sync`, {}),
+
+  replaceCalendarFile: (hostToken: string, calendarId: string, ics: string) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/calendars/${calendarId}/file`, { ics }),
+
+  removeCalendar: (hostToken: string, calendarId: string) =>
+    call<HostPayload>('DELETE', `/api/host/${hostToken}/calendars/${calendarId}`),
+
+  confirmTagAlong: (hostToken: string, eventId: string, guestId: string) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/tag-alongs/confirm`, { eventId, guestId }),
+
+  removeTagAlong: (hostToken: string, eventId: string, guestId: string) =>
+    call<HostPayload>('POST', `/api/host/${hostToken}/tag-alongs/remove`, { eventId, guestId }),
 
   setEventVisibility: (hostToken: string, uid: string, visibility: EventVisibility) =>
     call<HostPayload>('PUT', `/api/host/${hostToken}/calendar/visibility`, { uid, visibility }),

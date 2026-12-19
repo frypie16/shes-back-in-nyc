@@ -46,7 +46,7 @@ Open http://localhost:5173. With the demo data seeded:
 | Invite link    | `/i/devinvitetoken01`                |
 | A guest        | `/g/devguesttar0001` (Tar, mid-fight) |
 | Tag along      | `/g/devguestsam00001/plans`          |
-| Your calendar  | `/t/devhosttoken0001/events`         |
+| Your calendars | `/t/devhosttoken0001/events`         |
 | Index of all   | `/screens`                           |
 
 The seed dates are relative to when you run it, so the demo always has a trip
@@ -154,12 +154,13 @@ with the taken stretches as bare times and no labels — enough to pick around
 your working day, not enough to read your diary. The threshold is 70% of an
 08:00–23:00 social day, in `shared/dates.ts`.
 
-**Your own calendar comes along.** On *your calendar* (`/t/<host token>/events`)
-you connect a published calendar link once (Apple Calendar's *Public
-Calendar* share link, Google's secret iCal address, or Outlook's published
-ICS), and the Worker reads it, keeps only the events inside the trip's dates,
-and re-reads it every hour on the same cron. Prefer not to publish a link?
-Upload an exported `.ics` file instead; that is a one-off snapshot.
+**Your own calendars come along.** On *your calendar* (`/t/<host token>/events`)
+you connect as many calendars as you like (up to eight): Apple Calendar's
+*Public Calendar* share links, Google's secret iCal addresses, Outlook's
+published ICS, or exported `.ics` files for any you'd rather not publish. The
+Worker reads each one, keeps only the events inside the trip's dates, and
+re-reads the linked ones every hour on the same cron. An event that appears in
+two calendars, like an invite, shows once.
 
 Each event then has three settings. A choice sticks through re-syncs and
 covers every repeat of a repeating event:
@@ -176,16 +177,17 @@ count as busy time, so an all-day "NYC" that spans the trip does not paint
 every day as booked.
 
 Guests find your shown plans at *what Mira's up to* (`/g/<guest token>/plans`),
-linked from the availability and plan screens. Tagging along replaces their
-current plan with the event's day and time and soft-holds it; you still lock
-it in, because not every dinner wants a plus-one. Any number of guests can join
-the same event, so it never opens a bidding war. A guest sees how many others
-are tagging along, never who; you see the names.
+linked from the availability and plan screens. A guest can tag along to as
+many as they like, on top of their own plan, and you say yes or no to each
+(the dashboard shows how many are waiting), because not every dinner wants a
+plus-one. Any number of guests can join the same event, so it never opens a
+bidding war. A guest sees how many others are tagging along, never who; you
+see the names.
 
-Two privacy notes. The calendar link is a secret like the host link: anyone
-holding a published link can read that calendar, so it is only ever returned
-to the host link, and the best setup is a calendar made just for the trip,
-shared on its own. And only the title, the time and the first line of the
+Two privacy notes. Calendar links are secrets like the host link: anyone
+holding a published link can read that calendar, so links are only ever
+returned to the host link. A good setup is a calendar made for the trip, with
+the things people can join, plus your other calendars set to *busy only*. And only the title, the time and the first line of the
 location (the venue, not the street address) ever reach a guest: never notes,
 attendees or the link.
 
