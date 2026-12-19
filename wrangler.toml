@@ -30,7 +30,7 @@ crons = ["17 * * * *"]
 # the README.
 [vars]
 APP_URL = "https://dibs.heeyamody.com/"
-# MAIL_FROM = "She's Back in NYC <hello@yourdomain.com>"
+MAIL_FROM = "She's Back in NYC <hello@heeyamody.com>"
 
 # Alternative to Resend, on the Workers Paid plan: Cloudflare Email Service.
 # [[send_email]]
