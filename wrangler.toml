@@ -29,7 +29,7 @@ crons = ["17 * * * *"]
 # emails point somewhere. Your API key is a secret, not a var — see "Email" in
 # the README.
 [vars]
-APP_URL = "https://shes-back-in-nyc.REPLACE_ME.workers.dev"
+APP_URL = "https://dibs.heeyamody.com/"
 # MAIL_FROM = "She's Back in NYC <hello@yourdomain.com>"
 
 # Alternative to Resend, on the Workers Paid plan: Cloudflare Email Service.
